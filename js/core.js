@@ -103,14 +103,15 @@ export const e1rm = (kg, reps) => reps < 1 || reps > 12 || kg <= 0 ? 0 : reps ==
 
 export const doneSets = entry => entry.sets.filter(s => s.done && s.reps > 0);
 
+// Una serie puede llevar bajadas: drops = [{load, reps}]. Es una sola serie: las marcas salen de la primera parte y el volumen las suma todas.
 const setStats = (type, s, bwKg) => {
-  const kg = loadKg(s.load);
+  const kg = loadKg(s.load), more = (s.drops || []).reduce((v, p) => v + p.reps * (loadKg(p.load) + (type === 'bw' && bwKg > 0 ? bwKg : 0)), 0);
   if (type === 'time') return { kg: 0, e1: 0, reps: s.reps, vol: 0 };
   if (type === 'bw') {
     const total = bwKg > 0 ? bwKg + kg : 0;
-    return { kg, e1: e1rm(total, s.reps), reps: s.reps, vol: s.reps * (total || kg) };
+    return { kg, e1: e1rm(total, s.reps), reps: s.reps, vol: s.reps * (total || kg) + more };
   }
-  return { kg, e1: e1rm(kg, s.reps), reps: s.reps, vol: s.reps * kg };
+  return { kg, e1: e1rm(kg, s.reps), reps: s.reps, vol: s.reps * kg + more };
 };
 
 export function bestOf(entry, bwKg = 0, sets = doneSets(entry)) {
@@ -297,6 +298,10 @@ export function cleanLoad(l) {
   };
   return { mode: 'direct', kg: pos(l?.kg), lb: pos(l?.lb) };
 }
+const cleanDrops = d => {
+  const l = arr(d).slice(0, 5).map(p => ({ load: cleanLoad(p?.load), reps: Math.round(pos(p?.reps, 9999)) })).filter(p => p.reps);
+  return l.length ? { drops: l } : {};
+};
 const cleanTarget = t => {
   const repMin = Math.round(pos(t?.repMin, 999)) || 8;
   return { sets: Math.round(pos(t?.sets, 20)) || 3, repMin, repMax: Math.max(repMin, Math.round(pos(t?.repMax, 999)) || 12), rest: Math.round(pos(t?.rest, 1800)) };
@@ -307,7 +312,7 @@ export function cleanBackup(o) {
   return {
     exercises: arr(o.exercises).filter(e => e?.id && e?.name).map(e => ({
       id: str(e.id, 60), name: str(e.name, 80), muscle: str(e.muscle, 30) || 'Otro', type: TYPES.includes(e.type) ? e.type : 'weight',
-      mode: e.mode === 'bar' ? 'bar' : 'direct', archived: !!e.archived, ...(e.dumb ? { dumb: true } : {}), ...(e.inc?.v > 0 ? { inc: { v: pos(e.inc.v), u: unit(e.inc.u) } } : {}),
+      mode: e.mode === 'bar' ? 'bar' : 'direct', archived: !!e.archived, ...(e.dumb ? { dumb: true } : {}), ...(e.chosen ? { chosen: true } : {}), ...(e.inc?.v > 0 ? { inc: { v: pos(e.inc.v), u: unit(e.inc.u) } } : {}),
     })),
     routines: o.routines.filter(r => r?.id).map((r, i) => ({
       id: str(r.id, 60), name: str(r.name, 60) || 'Rutina', order: num(r.order, i),
@@ -319,7 +324,7 @@ export function cleanBackup(o) {
       entries: arr(s.entries).filter(e => e?.exId).map(e => ({
         exId: str(e.exId, 60), name: str(e.name, 160), muscle: str(e.muscle, 30) || 'Otro', type: TYPES.includes(e.type) ? e.type : 'weight',
         target: cleanTarget(e.target), note: str(e.note, 1000), ...(e.x2 ? { x2: true } : {}),
-        sets: arr(e.sets).map(x => ({ load: cleanLoad(x?.load), reps: Math.round(pos(x?.reps, 9999)), rpe: pos(x?.rpe, 10), done: !!x?.done })),
+        sets: arr(e.sets).map(x => ({ load: cleanLoad(x?.load), reps: Math.round(pos(x?.reps, 9999)), rpe: pos(x?.rpe, 10), done: !!x?.done, ...cleanDrops(x?.drops) })),
       })),
     })),
     body: arr(o.body).filter(b => b?.id && isDay(b.date)).map(b => {
@@ -329,6 +334,16 @@ export function cleanBackup(o) {
     }),
     settings: cleanSettings(o.settings),
   };
+}
+
+// Archivo para agregar entrenamientos sin tocar lo demás. Lleva otro nombre para que una versión vieja no lo tome por una copia.
+export const isAddFile = o => o?.app === 'gym-log-add';
+export const cleanAdd = o => cleanBackup({ app: 'gym-log', routines: [], sessions: arr(o.sessions) }).sessions.filter(s => s.entries.length);
+// Los días que ya tienen algo no se tocan. Un entrenamiento que vino antes de un archivo (mismo id) se actualiza.
+export function planAdd(old, extra) {
+  const ids = new Set(old.map(s => s.id)), busy = new Set(old.filter(s => !extra.some(x => x.id === s.id)).map(s => s.date));
+  const free = extra.filter(s => !busy.has(s.date));
+  return { fresh: free.filter(s => !ids.has(s.id)), update: free.filter(s => ids.has(s.id)), skip: extra.filter(s => busy.has(s.date)) };
 }
 
 export const ALL_PLATES = [

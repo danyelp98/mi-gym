@@ -4,11 +4,14 @@ import { LB } from './core.js';
 
 export const SOURCES = [
   { what: 'Jalón, press banca, press militar, curl y prensa', who: '1,095 hombres y 371 mujeres universitarios de 18 a 25 años, con unos 4 y 2 años de experiencia en promedio, medidos antes de un curso de fuerza. Se compara con tu categoría de peso. En press militar, los datos de mujeres de 79 a 91 kg tienen un error en el estudio y se usa la categoría anterior.', cite: 'Piper et al., Int. J. Strength and Conditioning, 2021 y 2022 (CC BY 4.0, creativecommons.org/licenses/by/4.0)', url: 'doi.org/10.47206/ijsc.v1i1.40 · doi.org/10.47206/ijsc.v2i1.138' },
+  { what: 'Press inclinado, con mancuernas, en Smith y de hombro con mancuernas', who: 'Se convierten a su equivalente en press banca o militar: con mancuernas se levanta 17 % menos que con barra, en Smith 3 % menos y en banco inclinado de 25 a 30° cerca de 20 % menos. El inclinado con mancuernas combina las dos y es el menos preciso. El de hombro con mancuernas se compara sin corrección, porque no encontramos ese dato. Son grupos pequeños y no encontramos mediciones en mujeres: tómalo como una estimación.', cite: 'Saeterbakken et al., J. Sports Sciences, 2011; J. Human Kinetics, 2017; Rodríguez-Ridao et al., IJERPH, 2020', url: 'read.qxmd.com/read/21225489 · pmc.ncbi.nlm.nih.gov/articles/PMC5504579 · mdpi.com/1660-4601/17/19/7339' },
   { what: 'Sentadilla y peso muerto', who: '64,457 registros de hombres y 10,435 de mujeres que entrenan por afición o se interesan por la fuerza; no es una muestra de competidores. Son datos que ellos mismos reportaron. Se compara con tu edad.', cite: 'Clark, Latella y van den Hoek, BMC Sports Sci Med Rehabil, 2026 (CC BY-NC-ND 4.0, creativecommons.org/licenses/by-nc-nd/4.0)', url: 'doi.org/10.1186/s13102-026-02195-6' },
+  { what: 'Sentadilla hack', who: 'Se convierte a su equivalente en sentadilla: en la hack de 45° levantaron en promedio 171 kg y en la sentadilla 142 kg. Son solo 10 hombres entrenados y el estudio no aclara si contó el peso del carro; no encontramos mediciones en mujeres. Tómalo como una estimación. Se compara con tu edad.', cite: 'Clark, Lambert y Hunter, J. Strength Cond Res, 2019', url: 'doi.org/10.1519/JSC.0000000000002144' },
   { what: 'Dominadas', who: 'Solo 35 hombres y 23 mujeres universitarios. El porcentaje es una estimación a partir de su promedio.', cite: 'Johnson et al., J. Strength Cond Res, 2009', url: 'pubmed.ncbi.nlm.nih.gov/19387371' },
   { what: 'Flexiones', who: 'Flexiones completas en un minuto: 2,397 hombres de un programa de bienestar laboral y más de 1,000 mujeres soldado de EE. UU. No hay datos de mujeres desde los 50 años.', cite: 'Cooper Institute, 2013, según fitnessnorms.pages.dev', url: 'fitnessnorms.pages.dev/strength/cooper-push-ups' },
   { what: 'Flexiones de rodillas (mujeres)', who: 'Nivel por edad, no porcentaje.', cite: 'Canadian Society for Exercise Physiology, 2019, reproducido por ACE', url: 'contentcdn.eacefitness.com/assets/certification/ace-answers/forms/pt/36_Push-up_Assessment_Protocol.pdf' },
-  { what: 'Ajuste desde los 41 años', who: 'Coeficientes de edad de McCulloch, usados en powerlifting. Se aplican donde el estudio solo midió a jóvenes.', cite: 'OpenPowerlifting, crates/coefficients (licencia MIT)', url: 'gitlab.com/openpowerlifting/opl-data' },
+  { what: 'Ajuste entre hombres y mujeres en el ranking', who: 'El ranking divide la marca de cada mujer entre lo que levanta una mujer típica frente a un hombre típico, ya descontado el peso corporal: 46 % en pecho, 58 % en hombro, 70 % en espalda, 56 % en bíceps, 84 % en prensas, 68 % en sentadillas y peso muerto, 59 % en dominadas y 71 % en flexiones. Lo calculamos con las medianas de los estudios de esta lista. En los demás ejercicios es una aproximación.', cite: 'Cálculo propio con Piper et al., Clark et al., Johnson et al. y Cooper Institute', url: 'ver arriba' },
+  { what: 'Ajuste desde los 41 años', who: 'Coeficientes de edad de McCulloch, usados en powerlifting. Se aplican donde el estudio solo midió a jóvenes y, en el ranking, en todos los ejercicios menos los de tiempo, salvo el paseo del granjero.', cite: 'OpenPowerlifting, crates/coefficients (licencia MIT)', url: 'gitlab.com/openpowerlifting/opl-data' },
 ];
 
 /* ---------- Piper: 10RM en libras, antes del curso. Columnas = categoría de peso corporal (lb) ---------- */
@@ -181,13 +184,16 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
 TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 MATERIALS OR THE USE OR OTHER DEALINGS IN THE MATERIALS. */
 const MCCULLOCH = '1.010 1.020 1.031 1.043 1.055 1.068 1.082 1.097 1.113 1.130 1.147 1.165 1.184 1.204 1.225 1.246 1.268 1.291 1.315 1.340 1.366 1.393 1.421 1.450 1.480 1.511 1.543 1.576 1.610 1.645 1.681 1.718 1.756 1.795 1.835 1.876 1.918 1.961 2.005 2.050'.split(' ').map(Number); // 41 a 80
-const ageCoef = age => (age > 40 ? MCCULLOCH[Math.min(age, 80) - 41] : 1);
+export const ageCoef = age => (age > 40 ? MCCULLOCH[Math.min(age, 80) - 41] : 1);
 
 // approx: ejercicio parecido al del estudio, no el mismo. x: mancuernas que se levantan a la vez.
 const MAP = {
   jalon: ['piper', 'jalon'], 'press-banca': ['piper', 'banca'], 'press-militar': ['piper', 'militar'], 'curl-predicador': ['piper', 'curl'], prensa: ['piper', 'prensa'],
   'jalon-neutro': ['piper', 'jalon', { approx: true }], 'curl-barra': ['piper', 'curl', { approx: true }], 'curl-z': ['piper', 'curl', { approx: true }], 'curl-manc': ['piper', 'curl', { approx: true, x: 2 }],
-  sentadilla: ['clark', 'sentadilla'], 'peso-muerto': ['clark', 'muerto'], 'peso-muerto-sumo': ['clark', 'muerto'],
+  // f: cuánto más se levantaría en el ejercicio del estudio.
+  'press-smith': ['piper', 'banca', { approx: true, f: 1 / 0.97 }], 'press-inclinado': ['piper', 'banca', { approx: true, f: 1 / 0.8 }], 'press-manc': ['piper', 'banca', { approx: true, x: 2, f: 1 / 0.83 }],
+  'press-inc-manc': ['piper', 'banca', { approx: true, x: 2, f: 1 / (0.83 * 0.8) }], 'press-hombro-manc': ['piper', 'militar', { approx: true, x: 2 }],
+  sentadilla: ['clark', 'sentadilla'], hack: ['clark', 'sentadilla', { approx: true, f: 142 / 171 }], 'peso-muerto': ['clark', 'muerto'], 'peso-muerto-sumo': ['clark', 'muerto'],
   dominadas: ['pull', '', { approx: true }], flexiones: ['push', '', { approx: true }], 'flexiones-rodillas': ['knee'],
 };
 export const hasData = base => !!MAP[base];
@@ -238,13 +244,13 @@ export function rankSet({ base, uni, kg, reps, bw, sex, age }) {
   if (kind === 'piper' && !(kg > 0)) return null;
   const t = tableFor(kind, key, sex, age, bw);
   if (!t) return null;
-  const co = kind === 'piper' || kind === 'pull' ? ageCoef(age) : 1, x = o.x || 1;
-  const v = kind === 'piper' ? est1(kg, reps) * x * co / (4 / 3) / LB : kind === 'clark' ? est1(kg, reps) / bw : kind === 'pull' ? est1(bw + kg, reps) * co / bw : reps;
+  const co = kind === 'piper' || kind === 'pull' ? ageCoef(age) : 1, x = (o.x || 1) * (o.f || 1);
+  const v = kind === 'piper' ? est1(kg, reps) * x * co / (4 / 3) / LB : kind === 'clark' ? est1(kg, reps) * x / bw : kind === 'pull' ? est1(bw + kg, reps) * co / bw : reps;
   // Por debajo de la tabla solo se sabe que es menos que su primer percentil: se toma la mitad y se marca.
   const raw = percentile(t, v), low = raw === 0, p = low ? t[0][0] / 2 : raw, top = v >= t[t.length - 1][1];
   // Lo que falta para el siguiente escalón.
   const goal = STEPS.find(s => s > p && s <= t[t.length - 1][0]), at = goal && reach(t, goal, { piper: 2.5, clark: 0.01, push: 1 }[kind] || 0.01);
-  const next = !goal ? null : kind === 'piper' ? { goal, kg: at * LB * (4 / 3) / co / x / (4 / 3), reps: 10 } : kind === 'clark' ? { goal, kg: at * bw / (1 + 5 / 30), reps: 5 }
+  const next = !goal ? null : kind === 'piper' ? { goal, kg: at * LB * (4 / 3) / co / x / (4 / 3), reps: 10 } : kind === 'clark' ? { goal, kg: at * bw / x / (1 + 5 / 30), reps: 5 }
     : kind === 'push' ? { goal, reps: Math.ceil(at) } : pullGoal(goal, at * bw / co, bw);
   const group = kind === 'piper' ? `${people(sex)} de tu categoría de peso` : kind === 'clark' ? `${people(sex)} de tu edad que entrenan fuerza` : kind === 'pull' ? `${people(sex)} universitarios` : `${people(sex)} de tu edad`;
   return { base, p, low, top, approx: !!o.approx, step: STEPS.filter(s => p >= s).length, next, group: kind === 'pull' && sex === 'm' ? 'mujeres universitarias' : group };

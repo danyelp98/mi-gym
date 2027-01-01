@@ -10,6 +10,7 @@ import { SOURCES, hasData, rankSet, better, praise } from './standards.js';
 const { num, round, loadKg, describeLoad, dayKey } = C;
 const S = { exercises: [], routines: [], sessions: [], body: [], settings: { ...C.DEFAULTS }, active: null };
 const V = { month: dayKey().slice(0, 7), range: 90, metric: 'kg', exId: null, week: C.weekStart(dayKey()), body: 'weightKg', q: '', muscle: '', volKind: 'line', volMuscle: '' };
+const APP = '1.11', AUTHOR = 'Mateo Pinto';
 const N = window.GymApp; // solo existe dentro del APK de Android
 let T = null; // borrador de la hoja abierta
 let rest = null; // {end, total}
@@ -19,7 +20,7 @@ const U = () => S.settings.unit;
 const other = u => (u === 'kg' ? 'lb' : 'kg');
 const kgs = (kg, d = 1) => C.fmtKg(kg, U(), d);
 const thousands = n => Math.round(n).toLocaleString('es');
-const exMap = () => { const m = new Map(LIBRARY.map(e => [e.id, e])); S.exercises.forEach(e => { const l = m.get(e.id); m.set(e.id, l ? { ...e, groups: l.groups, dumb: l.dumb } : e); }); return m; };
+const exMap = () => { const m = new Map(LIBRARY.map(e => [e.id, e])); S.exercises.forEach(e => { const l = m.get(e.id); m.set(e.id, l ? { ...e, groups: l.groups, dumb: l.dumb, muscle: l.muscle === 'Aductores' && e.muscle === 'Glúteo' && !e.chosen ? l.muscle : e.muscle } : e); }); return m; };
 const exById = (id, snap) => {
   const m = exMap(), base = m.get(baseId(id));
   return base ? (codesOf(id).length ? variantOf(base, codesOf(id)) : base) : unknownEx(id, snap);
@@ -100,28 +101,33 @@ const VIEWS = {
     if (!Cloud.ready()) return h`${head('Ranking', 'hoy')}${empty('El ranking todavía no está conectado en esta versión.')}`;
     if (!me) {
       T = T?.join ? T : { join: true, name: '', code: '' };
-      return h`${head('Ranking', 'hoy')}<p>Compite en fuerza con tu familia o tus amigos. Cada quien se compara con gente de su sexo y de su edad o peso, así que la competencia es justa.</p>
+      return h`${head('Ranking', 'hoy')}<p>Compite en fuerza con tu familia o tus amigos. Se comparan en los ejercicios que tengan en común, sean los que sean, con un ajuste aproximado por peso corporal, sexo y edad.</p>
         <label class="field">Tu nombre en el ranking<input data-i="rName" value="${T.name}" maxlength="30" autocomplete="off"></label>
         <section class="card"><h2>Empezar un grupo</h2><p class="sub">Recibirás un código para pasarles a los demás.</p><button class="btn primary big" data-a="rankCreate">Crear grupo</button></section>
         <section class="card"><h2>Entrar a uno</h2><label class="field">Código del grupo<input data-i="rCode" value="${T.code}" placeholder="XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" spellcheck="false"></label><button class="btn big" data-a="rankJoin">Entrar</button></section>
-        <p class="sub">Al participar, el grupo verá tu nombre, tus puntos, tus días y tu meta de la semana, cuándo se actualizó y si tu peso está al día. Se guardan en Firebase, un servicio de Google. Tu peso, tu edad y tus notas no se envían. Tus entrenamientos tampoco, salvo que lo actives después.</p>`;
+        <p class="sub">Al participar, el grupo verá tu nombre, tus puntos, tus ejercicios con una marca de fuerza ajustada, tus días y tu meta de la semana, tu mejora del mes, cuándo se actualizó y hasta qué fecha vale tu último peso. Se guardan en Firebase, un servicio de Google. Tu peso, tu edad y tus notas no se envían, pero quien conozca tus series podría calcular tu peso aproximado. Tus entrenamientos tampoco se envían, salvo que lo actives después.</p>`;
     }
-    const today = dayKey(), l = R.list ? K.standings(R.list, today) : null, mine = l?.find(m => m.id === me.uid);
+    if (!me.ok) return h`${head('Ranking', 'hoy')}<section class="card"><h2>El ranking cambió</h2><p>Ahora vale cualquier ejercicio que tengan en común, y se comparan entre ustedes.</p><p class="sub">Para eso, el grupo verá qué ejercicios hiciste en los últimos ${K.WINDOW} días y tu índice en cada uno, también los que hayas creado. Tu peso corporal, tu edad y tus notas no se envían, pero quien conozca tus series podría calcular tu peso aproximado.</p><button class="btn primary big" data-a="rankOk">Entendido, seguir</button><button class="btn big danger" data-a="rankLeave">Salir del grupo</button></section>`;
+    const today = dayKey(), l = R.list ? K.standings(R.list, today) : null, mine = l?.find(m => m.id === me.uid), my = monthNow();
     return h`${head('Ranking', 'hoy', h`<button class="iconbtn" data-a="rankSync" aria-label="Actualizar">${icon('sync')}</button>`)}
       ${R.err && h`<p class="sub">${R.err}</p>`}
       ${!l ? empty(R.err ? 'Aquí verás a tu grupo cuando haya conexión.' : 'Cargando…') : h`
       ${mine?.why && h`<section class="card warn"><p><b>Aún no tienes puesto.</b> ${myAdvice(mine.card)}</p>${!['h', 'm'].includes(S.settings.sex) ? h`<button class="btn" data-a="profile">Completar perfil</button>` : (!mine.card.until || mine.card.until < today) && h`<button class="btn" data-a="bodyNew">Registrar peso</button>`}</section>`}
-      <section class="card"><h2>Fuerza</h2><p class="sub">Promedio de tu mejor ejercicio de empuje, tirón y pierna en los últimos ${K.WINDOW} días.</p><div class="list">${l.map(m => h`<${m.log && m.id !== me.uid ? h`a href="#miembro/${m.id}"` : h`div`} class="item place"><b class="pos">${m.place || '–'}</b><div class="grow"><b>${m.name}${m.id === me.uid && ' (tú)'}</b><small>${m.why || (m.gap ? `A ${m.gap} ${m.gap === 1 ? 'punto' : 'puntos'} del primero` : 'En primer lugar')}${m.log && m.id !== me.uid && ' · ver entrenamientos'}</small>
-        <div class="blocks">${K.BLOCKS.map(([t], i) => h`<span>${t} ${m.card.b[i] ?? '–'}<i class="meter"><i style="width:${m.card.b[i] || 0}%"></i></i></span>`)}</div></div><b class="pts">${m.card.s ?? '–'}</b></${m.log && m.id !== me.uid ? h`a` : h`div`}>`)}</div></section>
-      <section class="card"><h2>Constancia de la semana</h2><div class="list">${K.weekly(R.list, C.weekStart(today)).map(m => h`<div class="item"><b>${m.name}${m.id === me.uid && ' (tú)'}</b><span>${m.days} de ${m.goal} días</span></div>`)}</div></section>`}
-      <section class="card"><h2>Lo que compartes</h2><label class="switch"><input type="checkbox" data-i="rShare" ${me.share ? h`checked` : ''}>Mostrar también mis entrenamientos</label><p class="sub">${me.share ? 'El grupo ve la fecha, el nombre, la duración, los ejercicios, los pesos y las repeticiones de tus últimos 15 entrenamientos.' : 'El grupo solo ve tus puntos y tus días entrenados.'} Tu peso corporal, tu edad y tus notas no se envían.</p>${R.pending && R.err && h`<p class="sub">Hay cambios sin subir: el grupo sigue viendo lo anterior hasta que haya conexión.</p>`}</section>
+      <section class="card"><h2>Fuerza</h2><p class="sub">En cada ejercicio que tengan en común, el mejor vale 100 y los demás su proporción. Cuenta tu mejor serie de los últimos ${K.WINDOW} días, con un ajuste aproximado por peso corporal, sexo y edad.</p><div class="list">${l.map(m => { const link = m.log && m.id !== me.uid; return h`<${link ? h`a href="#miembro/${m.id}"` : h`div`} class="item place"><b class="pos">${m.place || '–'}</b><div class="grow"><b>${m.name}${m.id === me.uid && ' (tú)'}</b><small>${m.why || (m.gap ? `A ${m.gap} ${m.gap === 1 ? 'punto' : 'puntos'} del primero` : 'En primer lugar')}${link && ' · ver entrenamientos'}</small>
+        ${m.s != null && h`<div class="blocks">${K.BLOCKS.map(([t], i) => (i < 3 || m.b[i] != null) && h`<span>${t} ${m.b[i] ?? '–'}<i class="meter"><i style="width:${m.b[i] || 0}%"></i></i></span>`)}</div>`}</div><b class="pts">${m.s ?? '–'}</b></${link ? h`a` : h`div`}>`; })}</div>
+        <details><summary>Cómo se calculan los puntos</summary><p class="sub">Vale cualquier ejercicio que hagan al menos dos del grupo, con su peso anotado. Si crean uno propio, usen el mismo nombre, músculo y forma de registro. Lo que solo hace una persona no da ni quita. Se promedian los ejercicios de empuje, los de tirón y los de pierna, y luego esos resultados.</p><p class="sub">Si son tres o más, cada quien puntúa solo en los ejercicios que comparte con alguien. Con más de 10 repeticiones el cálculo es menos preciso. En ejercicios por tiempo cuentan los segundos y el peso agregado, sin ajuste por sexo ni edad, salvo en el paseo del granjero.</p><p class="sub">Para que sea justo, usen la misma máquina y anoten igual: en hack y prensas, solo los discos, sin el carro. A una pierna o un brazo se compara aparte.</p></details></section>
+      ${K.versus(l).map(([t, xs], i, all) => h`${i === 0 && h`<h2>Ejercicio por ejercicio</h2>`}<section class="card"><h2>${t}</h2><div class="list">${xs.map(x => h`<div class="item versus"><b>${x.name}</b>${x.l.map(p => h`<div class="vs"><span>${p.name}${p.id === me.uid && ' (tú)'}</span><i class="meter"><i style="width:${p.v}%"></i></i><b>${p.v}</b></div>`)}</div>`)}</div></section>`)}
+      <section class="card"><h2>Constancia de la semana</h2><div class="list">${K.weekly(R.list, C.weekStart(today)).map(m => h`<div class="item"><b>${m.name}${m.id === me.uid && ' (tú)'}</b><span>${m.days} de ${m.goal} días</span></div>`)}</div></section>
+      <section class="card"><h2>Mejora del mes</h2><p class="sub">Cuánto sube cada quien frente a sus propias marcas, con cualquier ejercicio. No cambia los puntos de fuerza.</p><div class="list">${K.gains(R.list, today).map(m => h`<div class="item"><b>${m.name}${m.id === me.uid && ' (tú)'}</b><span>${m.up == null ? 'Falta actualizar su app' : `+${m.up} %`}</span></div>`)}</div>
+        <p class="sub">${my.top.length ? `Lo tuyo: ${my.top.map(x => `${x.name} +${round(x.gain * 100)} %`).join(', ')}.` : my.measured ? 'Este mes todavía no superas tu punto de partida.' : 'Repite un ejercicio este mes para empezar a medirla.'} Es el promedio de los 3 ejercicios que más suben, frente a lo mejor de los 60 días anteriores o a tu primera vez del mes.</p></section>`}
+      <section class="card"><h2>Lo que compartes</h2><label class="switch"><input type="checkbox" data-i="rShare" ${me.share ? h`checked` : ''}>Mostrar también mis entrenamientos</label><p class="sub">${me.share ? 'El grupo ve la fecha, el nombre, la duración, los ejercicios, los pesos y las repeticiones de tus últimos 15 entrenamientos.' : 'El grupo ve tu nombre, tus puntos, tus ejercicios con una marca de fuerza ajustada, tus días y tu meta de la semana, tu mejora del mes, cuándo se actualizó y hasta qué fecha vale tu último peso.'} Tu peso corporal, tu edad y tus notas no se envían, pero quien conozca tus series podría calcular tu peso aproximado.</p>${R.pending && R.err && h`<p class="sub">Hay cambios sin subir: el grupo sigue viendo lo anterior hasta que haya conexión.</p>`}</section>
       <section class="card"><h2>Invitar</h2><p class="sub">Pasa este código solo a quien quieras en el grupo.</p><p class="code">${K.showCode(me.code)}</p><button class="btn" data-a="rankCopy">Copiar código</button></section>
       <div class="stack">${l?.some(m => m.id !== me.uid) && h`<button class="btn big" data-a="rankPeople">Quitar a alguien</button>`}<button class="btn big danger" data-a="rankLeave">Salir del grupo</button></div>`;
   },
   miembro(id) {
     const m = R.list?.find(x => x.id === id), l = K_log(m?.log);
     if (!l.length) return h`${head(m?.name || 'Entrenamientos', 'ranking')}${empty('No comparte entrenamientos por ahora.')}`;
-    return h`${head(m.name, 'ranking')}${l.map(s => h`<section class="card"><div><h2>${s.n}</h2><small>${longDate(s.d)} · ${s.m} min</small></div>${s.e.map(e => h`<div><b>${e.n}</b><p class="sub">${e.s.map(([kg, reps]) => setText({ type: e.t }, { reps, load: { mode: 'direct', kg, lb: 0 } })).join(', ')}</p></div>`)}</section>`)}`;
+    return h`${head(m.name, 'ranking')}${l.map(s => h`<section class="card"><div><h2>${s.n}</h2><small>${longDate(s.d)} · ${s.m} min</small></div>${s.e.map(e => h`<div><b>${e.n}</b><p class="sub">${e.s.map(x => setText({ type: e.t }, x)).join(', ')}</p></div>`)}</section>`)}`;
   },
 
   /* ================= Rutinas ================= */
@@ -163,7 +169,7 @@ const VIEWS = {
     if (!s) return h`${head('Entrenamiento', 'hoy')}${empty('Este entrenamiento ya no existe.')}`;
     return h`${head(s.name, 'hoy')}<p class="sub">${cap(C.fromKey(s.date).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</p>
       <div class="stats three"><div class="card stat"><span>Duración</span><b>${s.dur} min</b></div><div class="card stat"><span>Series</span><b>${C.sessionSets(s)}</b></div><div class="card stat"><span>Volumen</span><b>${thousands(C.fromKg(C.sessionVolume(s), U()))} ${U()}</b></div></div>
-      ${s.entries.map(e => h`<section class="card"><h2>${e.name}</h2><ol class="sets">${C.doneSets(e).map(x => h`<li><b>${setText(e, x)}</b>${x.rpe > 0 && h` <small>RPE ${x.rpe}</small>`}${x.load.mode === 'bar' && h`<small class="block">${describeLoad(x.load)}</small>`}</li>`)}</ol>${(r => r && (r.step > 0) && h`<p class="badge">${praise(r)}${r.approx && ' (estimado)'}</p>`)(rankSets(e, s))}${e.note && h`<p class="note">${e.note}</p>`}</section>`)}
+      ${s.entries.map(e => h`<section class="card"><h2>${e.name}</h2><ol class="sets">${C.doneSets(e).map(x => h`<li><b>${setText(e, x)}</b>${x.rpe > 0 && h` <small>RPE ${x.rpe}</small>`}${x.load.mode === 'bar' && h`<small class="block">${[x, ...(x.drops || [])].map(p => describeLoad(p.load)).join(' → ')}</small>`}</li>`)}</ol>${(r => r && (r.step > 0) && h`<p class="badge">${praise(r)}${r.approx && ' (estimado)'}</p>`)(rankSets(e, s))}${e.note && h`<p class="note">${e.note}</p>`}</section>`)}
       ${s.note && h`<section class="card"><h2>Notas</h2><p>${s.note}</p></section>`}
       <div class="stack"><button class="btn primary big" data-a="repeat" data-id="${id}">Repetir hoy</button><div class="grid2"><button class="btn" data-a="past" data-src="s:${id}">Copiar a otra fecha</button><button class="btn" data-a="toRoutine" data-id="${id}">Guardar como rutina</button><button class="btn" data-a="editSession" data-id="${id}">Editar</button><button class="btn danger" data-a="delSession" data-id="${id}">Eliminar</button></div></div>`;
   },
@@ -226,7 +232,8 @@ const VIEWS = {
         <label class="switch"><input type="checkbox" data-i="wake" ${s.wake ? h`checked` : ''}>Mantener la pantalla encendida al entrenar</label><p class="sub">En iPhone necesita iOS 18.4 o posterior. El aviso de descanso solo es seguro con la app abierta en pantalla.</p></section>
       <section class="card"><h2>Discos de tu gym</h2><p class="sub">La calculadora solo usará los marcados.</p>${plateChips('togglePlate', p => s.plates.some(x => x.v === p.v && x.u === p.u))}</section>
       <section class="card"><h2>Copia de seguridad</h2><p class="sub">Tus registros se guardan en este celular${s.rank ? '; solo sale lo que compartes en el ranking' : ''}. ${s.rank ? 'La copia incluye tu acceso al ranking: no se la pases a nadie. ' : ''}${s.lastBackup ? `Última copia: ${longDate(dayKey(s.lastBackup))}.` : 'Aún no has hecho ninguna copia.'}</p>
-        <div class="stack"><button class="btn primary big" data-a="export">Hacer copia</button><label class="btn big">Restaurar una copia<input type="file" accept=".json,application/json" data-i="import" class="hide"></label></div></section>`;
+        <div class="stack"><button class="btn primary big" data-a="export">Hacer copia</button><label class="btn big">Restaurar una copia<input type="file" accept=".json,application/json" data-i="import" class="hide"></label><label class="btn big">Agregar entrenamientos de un archivo<input type="file" accept=".json,application/json" data-i="addFrom" class="hide"></label></div></section>
+      <p class="sign">Mi Gym ${APP}<br>Creada por <b>${AUTHOR}</b></p>`;
   },
 
   ejercicios: () => h`${head('Ejercicios', 'mas')}<button class="btn primary big" data-a="newEx">Crear ejercicio</button><div class="card">${pickerBody('editEx')}</div>
@@ -263,7 +270,7 @@ function weekPlate(days, goal) {
   const r = 53, c = 2 * Math.PI * r, part = c / goal, gap = goal > 1 ? 5 : 0;
   return h`<svg class="plate-week" viewBox="0 0 128 128" role="img" aria-label="${days} de ${goal} días esta semana"><circle cx="64" cy="64" r="62" class="pw-body"/>
     ${Array.from({ length: goal }, (_, i) => h`<circle cx="64" cy="64" r="${r}" class="pw-seg ${i < days ? 'on' : ''}" stroke-dasharray="${round(part - gap, 2)} ${round(c - part + gap, 2)}" stroke-dashoffset="${round(-i * part - gap / 2, 2)}" transform="rotate(-90 64 64)"/>`)}
-    <circle cx="64" cy="64" r="38" class="pw-groove"/><circle cx="64" cy="64" r="27" class="pw-groove"/><circle cx="64" cy="64" r="17" class="pw-hub"/><circle cx="64" cy="64" r="8" class="pw-hole"/></svg>`;
+    <circle cx="64" cy="64" r="38" class="pw-groove"/><circle cx="64" cy="64" r="27" class="pw-groove"/><path id="pwText" d="M34 64a30 30 0 0 1 60 0" fill="none"/><text class="pw-name" aria-hidden="true"><textPath href="#pwText" startOffset="50%" text-anchor="middle">${AUTHOR.toUpperCase()}</textPath></text><circle cx="64" cy="64" r="17" class="pw-hub"/><circle cx="64" cy="64" r="8" class="pw-hole"/></svg>`;
 }
 
 /* ================= Comparación con otras personas ================= */
@@ -291,30 +298,30 @@ function strengthCard() {
   const { sex, birth } = S.settings, l = strength(), ps = l.filter(r => r.p != null), d = weightAge();
   const top = h`<div class="row"><h2 class="grow">Tu fuerza frente a otros</h2><button class="btn small" data-a="sources">De dónde sale</button></div>`;
   if (!['h', 'm'].includes(sex)) return h`<section class="card">${top}<p class="sub">Indica si eres hombre o mujer para compararte con personas como tú.</p><button class="btn" data-a="profile">Completar perfil</button></section>`;
-  if (!l.length && !birth) return h`<section class="card">${top}<p class="sub">Agrega tu año de nacimiento para comparar sentadilla, peso muerto y flexiones.${lastBody('weightKg') ? ' Los demás aparecerán cuando los registres.' : ' Para los demás ejercicios hace falta tu peso corporal.'}</p><div class="grid2"><button class="btn" data-a="profile">Completar perfil</button>${!lastBody('weightKg') && h`<button class="btn" data-a="bodyNew">Registrar peso</button>`}</div></section>`;
-  if (!l.length) return h`<section class="card">${top}<p class="sub">${!lastBody('weightKg') ? 'Registra tu peso corporal para calcularla.' : 'Aparecerá cuando registres press banca, press militar, jalón, curl, prensa, sentadilla, peso muerto, dominadas o flexiones, también de rodillas en mujeres.'}</p>${!lastBody('weightKg') && h`<button class="btn" data-a="bodyNew">Registrar peso</button>`}</section>`;
+  if (!l.length && !birth) return h`<section class="card">${top}<p class="sub">Agrega tu año de nacimiento para comparar sentadilla, hack, peso muerto y flexiones.${lastBody('weightKg') ? ' Los demás aparecerán cuando los registres.' : ' Para los demás ejercicios hace falta tu peso corporal.'}</p><div class="grid2"><button class="btn" data-a="profile">Completar perfil</button>${!lastBody('weightKg') && h`<button class="btn" data-a="bodyNew">Registrar peso</button>`}</div></section>`;
+  if (!l.length) return h`<section class="card">${top}<p class="sub">${!lastBody('weightKg') ? 'Registra tu peso corporal para calcularla.' : 'Aparecerá cuando registres press de banca, inclinado, militar o de hombro, jalón, curl, prensa inclinada, hack, sentadilla, peso muerto, dominadas o flexiones, también de rodillas en mujeres.'}</p>${!lastBody('weightKg') && h`<button class="btn" data-a="bodyNew">Registrar peso</button>`}</section>`;
   return h`<section class="card">${top}
     ${ps.some(r => !r.low) && h`<div class="total"><b>${Math.round(ps.reduce((a, r) => a + r.p, 0) / ps.length)}</b><span>de 100, índice de fuerza</span></div><p class="sub">Promedio de ${ps.length} ${ps.length === 1 ? 'ejercicio' : 'ejercicios'} en los últimos 6 meses. 50 es la mitad de la gente con la que te comparas.${d >= K.ASK ? ` Tu peso es de hace ${d} días: actualízalo.` : ''}</p>`}
     <div class="list">${l.map(r => h`<div class="item rank"><div class="grow"><b>${exById(r.base).name}</b><small>${r.low ? 'Vas empezando: cada kilo cuenta' : praise(r)}${r.approx && ' (estimado)'}</small>${r.p != null && h`<div class="meter"><i style="width:${r.p}%"></i></div>`}${r.next && h`<small>${nextText(r.next)}</small>`}</div></div>`)}</div>
-    ${!birth && h`<p class="sub">Agrega tu año de nacimiento para incluir sentadilla, peso muerto y flexiones.</p><button class="btn" data-a="profile">Completar perfil</button>`}</section>`;
+    ${!birth && h`<p class="sub">Agrega tu año de nacimiento para incluir sentadilla, hack, peso muerto y flexiones.</p><button class="btn" data-a="profile">Completar perfil</button>`}</section>`;
 }
 /* ================= Ranking: datos y conexión ================= */
 
-const R = { list: null, at: 0, busy: false, err: '', pending: false, leaving: false, job: null };
-const shareLog = () => [...S.sessions].sort(C.byDate).reverse().slice(0, 15).map(s => ({ d: s.date, n: s.name, m: s.dur, e: s.entries.map(e => ({ n: e.name, t: e.type, s: C.doneSets(e).map(x => [round(loadKg(x.load), 2), x.reps]) })) }));
-const K_log = l => (Array.isArray(l) ? l : []).slice(0, 15).filter(s => typeof s?.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.d)).map(s => ({ d: s.d, n: String(s.n ?? ''), m: Math.round(C.pos(s.m, 1440)), e: (Array.isArray(s.e) ? s.e : []).map(e => ({ n: String(e?.n ?? ''), t: ['bw', 'time'].includes(e?.t) ? e.t : 'weight', s: (Array.isArray(e?.s) ? e.s : []).map(x => [C.pos(x?.[0]), Math.round(C.pos(x?.[1], 9999))]) })) }));
-const myCard = share => K.makeCard({ ranks: strength(K.WINDOW), days: C.daysInWeek(S.sessions, C.weekStart(dayKey())), goal: S.settings.goal, week: C.weekStart(dayKey()), weightDate: lastBody('weightKg')?.date, today: dayKey(), share });
+const R = { list: null, at: 0, busy: false, err: '', pending: false, leaving: false, joining: false, restoring: false, job: null };
+const shareLog = () => [...S.sessions].sort(C.byDate).reverse().slice(0, 15).map(s => ({ d: s.date, n: s.name, m: s.dur, e: s.entries.map(e => ({ n: e.name, t: e.type, s: C.doneSets(e).map(x => [round(loadKg(x.load), 2), x.reps, ...(x.drops ? [x.drops.map(p => [round(loadKg(p.load), 2), p.reps])] : [])]) })) }));
+const K_log = l => (Array.isArray(l) ? l : []).slice(0, 15).filter(s => typeof s?.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.d)).map(s => ({ d: s.d, n: String(s.n ?? ''), m: Math.round(C.pos(s.m, 1440)), e: (Array.isArray(s.e) ? s.e : []).map(e => ({ n: String(e?.n ?? ''), t: ['bw', 'time'].includes(e?.t) ? e.t : 'weight', s: (Array.isArray(e?.s) ? e.s : []).map(x => ({ ...K_part(x), drops: (Array.isArray(x?.[2]) ? x[2] : []).slice(0, 5).map(K_part) })) })) }));
+const K_part = x => ({ load: { mode: 'direct', kg: C.pos(x?.[0]), lb: 0 }, reps: Math.round(C.pos(x?.[1], 9999)) });
+const monthNow = () => K.monthGain(S.sessions, dayKey(), lastBody('weightKg')?.weightKg);
+const myCard = share => K.makeCard({ ex: K.marks(S.sessions, dayKey(), { bwOf, ageOn, sex: S.settings.sex }), days: C.daysInWeek(S.sessions, C.weekStart(dayKey())), goal: S.settings.goal, week: C.weekStart(dayKey()), weightDate: lastBody('weightKg')?.date, today: dayKey(), up: monthNow().up, share });
 function myAdvice(c) {
   if (!['h', 'm'].includes(S.settings.sex)) return 'Indica en tu perfil si te comparas con hombres o con mujeres.';
   if (!c.until || c.until < dayKey()) return 'Registra tu peso corporal para calcular tus puntos.';
-  const miss = K.BLOCKS.filter((_, i) => c.b[i] == null);
-  const eg = { Empuje: 'press banca, press militar o flexiones', 'Tirón': 'jalón, dominadas o curl', Pierna: 'sentadilla, peso muerto o prensa' };
-  return `Te falta registrar ${miss.map(([t]) => `${t.toLowerCase()} (${eg[t]})`).join(' y ')}.${S.settings.birth ? '' : ' Para sentadilla, peso muerto y flexiones hace falta tu año de nacimiento.'}`;
+  return Object.keys(c.ex || {}).length ? 'Falta que alguien más del grupo registre alguno de tus ejercicios, con la app actualizada.' : 'Registra un entrenamiento: vale cualquier ejercicio.';
 }
 // Sube lo propio y trae al grupo. Si algo cambió mientras tanto, vuelve a subirlo. Sin internet, se reintenta después.
 let again = false;
 const syncRank = () => {
-  if (!S.settings.rank || !Cloud.ready() || R.leaving) return;
+  if (!S.settings.rank?.ok || !Cloud.ready() || R.leaving || R.restoring) return;
   R.pending = true;
   if (R.busy) again = true; else R.job = runSync();
 };
@@ -341,14 +348,14 @@ function rankCard() {
   const me = S.settings.rank;
   if (!me) return h`<section class="card"><h2>Ranking</h2><p class="sub">Compite en fuerza con tu familia o tus amigos.</p><a class="btn" href="#ranking">Ver cómo funciona</a></section>`;
   const l = R.list && K.standings(R.list, dayKey()), mine = l?.find(m => m.id === me.uid);
-  return h`<a class="card rankcard" href="#ranking"><div class="grow"><h2>Ranking</h2><p class="sub">${!l ? 'Ver a tu grupo' : mine?.place ? `Vas en el puesto ${mine.place} de ${l.length}` : 'Aún no tienes puesto'}</p></div>${mine?.card.s != null && h`<b class="pts">${mine.card.s}</b>`}</a>`;
+  return h`<a class="card rankcard" href="#ranking"><div class="grow"><h2>Ranking</h2><p class="sub">${!me.ok ? 'El ranking cambió: ábrelo para seguir' : !l ? 'Ver a tu grupo' : mine?.place ? `Vas en el puesto ${mine.place} de ${l.length}` : 'Aún no tienes puesto'}</p></div>${mine?.s != null && h`<b class="pts">${mine.s}</b>`}</a>`;
 }
 async function enterRank(code, mustExist) {
   const name = String(T.name).trim().slice(0, 30);
   if (!name) return toast('Escribe tu nombre para el ranking.', 'bad');
-  if (T.busy) return;
-  const t = T, me = { code, name, uid: '', refresh: '', share: false };
-  t.busy = true;
+  if (T.busy || R.joining || R.restoring) return;
+  const t = T, me = { code, name, uid: '', refresh: '', share: false, ok: true };
+  t.busy = R.joining = true;
   try {
     if (mustExist && !(await Cloud.members(me)).length) return toast('No encontré ese grupo. Revisa el código.', 'bad');
     await Cloud.publish(me, myCard(false), null);
@@ -358,7 +365,7 @@ async function enterRank(code, mustExist) {
     console.warn('Ranking:', e);
     if (me.uid) Cloud.remove(me).catch(() => {}); // por si la fila alcanzó a escribirse
     return toast(e.status ? 'No se pudo entrar. Inténtalo más tarde.' : 'Sin conexión. Inténtalo cuando tengas internet.', 'bad');
-  } finally { t.busy = false; }
+  } finally { t.busy = R.joining = false; }
   if (T === t) T = null;
   saveSettings(); syncRank();
   if (['ranking', 'hoy'].includes(route().name)) render(); else toast('Ya estás en el ranking');
@@ -367,14 +374,15 @@ async function enterRank(code, mustExist) {
 const profileSheet = () => h`<div class="sheethead"><h2>Tu perfil</h2><button class="iconbtn" data-a="close" aria-label="Cerrar">${icon('x')}</button></div>
   <p class="label">Compararme con</p>${seg('pSex', [['h', 'Hombres'], ['m', 'Mujeres'], ['n', 'Nadie']], T.sex)}
   <label class="field">Año de nacimiento<input inputmode="numeric" data-i="pBirth" value="${T.birth}" maxlength="4" placeholder="Ej. 1998"></label>
-  <p class="sub">La edad importa en sentadilla, peso muerto y flexiones, y desde los 41 años en los demás. Estos datos no se envían a nadie.</p><button class="btn primary big" data-a="saveProfile">Guardar</button>`;
+  <p class="sub">La edad importa en sentadilla, hack, peso muerto y flexiones, y desde los 41 años en los demás. En el ranking se ajusta desde los 41 años. Estos datos no se envían a nadie.</p><button class="btn primary big" data-a="saveProfile">Guardar</button>`;
 
 const MEASURES = [['weightKg', 'Peso', ''], ['waist', 'Cintura', 'cm'], ['chest', 'Pecho', 'cm'], ['arm', 'Brazo', 'cm'], ['thigh', 'Pierna', 'cm'], ['hip', 'Cadera', 'cm'], ['fat', 'Grasa', '%']];
 const seg = (k, opts, cur) => h`<div class="seg">${opts.map(([v, t]) => h`<button data-a="seg" data-k="${k}" data-v="${v}" aria-pressed="${String(v === cur)}">${t}</button>`)}</div>`;
 const table = (cols, rows) => h`<details><summary>Ver tabla</summary><table><tr>${cols.map(c => h`<th>${c}</th>`)}</tr>${[...rows].reverse().map(r => h`<tr>${r.map(c => h`<td>${c}</td>`)}</tr>`)}</table></details>`;
 const thousandsOr = v => (v >= 1000 ? thousands(v) : round(v));
 const sessionRow = s => h`<a class="item" href="#sesion/${s.id}"><div><b>${s.name}</b><small>${longDate(s.date)} · ${C.sessionSets(s)} series · ${s.dur} min</small></div></a>`;
-const setText = (e, s) => e.type === 'time' ? `${s.reps} s${loadKg(s.load) ? ` con ${kgs(loadKg(s.load))}` : ''}` : e.type === 'bw' ? `${s.reps} reps${loadKg(s.load) ? ` con +${kgs(loadKg(s.load))}` : ''}` : `${kgs(loadKg(s.load))} × ${s.reps}`;
+const setText = (e, s) => [s, ...(s.drops || [])].map(p => partText(e, p)).join(' + ');
+const partText = (e, s) => e.type === 'time' ? `${s.reps} s${loadKg(s.load) ? ` con ${kgs(loadKg(s.load))}` : ''}` : e.type === 'bw' ? `${s.reps} reps${loadKg(s.load) ? ` con +${kgs(loadKg(s.load))}` : ''}` : `${kgs(loadKg(s.load))} × ${s.reps}`;
 
 function calendar() {
   const [y, m] = V.month.split('-').map(Number), first = new Date(y, m - 1, 1, 12), n = new Date(y, m, 0).getDate(), pad = (first.getDay() + 6) % 7;
@@ -465,29 +473,39 @@ function entryCard(e, n) {
       <button class="load" data-a="load" data-n="${n}" data-i-n="${i}" aria-label="Serie ${i + 1}, peso ${kgs(loadKg(s.load))}. Cambiar">${e.type !== 'weight' && !loadKg(s.load) ? h`<b>${e.type === 'bw' ? 'Corporal' : 'Sin peso'}</b><small>+ peso</small>` : h`<b>${e.type === 'bw' ? '+' : ''}${kgs(loadKg(s.load))}</b><small>${C.fmtKg(loadKg(s.load), other(U()))}</small>`}</button>
       <div class="step"><button data-a="rep" data-n="${n}" data-i-n="${i}" data-d="${e.type === 'time' ? -5 : -1}" aria-label="Menos">${icon('minus')}</button><input inputmode="numeric" data-i="reps" data-n="${n}" data-i-n="${i}" value="${s.reps}" aria-label="${e.type === 'time' ? 'Segundos' : 'Repeticiones'}, serie ${i + 1}"><button data-a="rep" data-n="${n}" data-i-n="${i}" data-d="${e.type === 'time' ? 5 : 1}" aria-label="Más">${icon('plus')}</button></div>
       <select class="rpe" data-i="rpe" data-n="${n}" data-i-n="${i}" aria-label="Esfuerzo RPE, serie ${i + 1}"><option value="0">RPE</option>${[6, 7, 7.5, 8, 8.5, 9, 9.5, 10].map(r => h`<option ${r === s.rpe ? h`selected` : ''}>${r}</option>`)}</select>
-      <button class="tick" data-a="done" data-n="${n}" data-i-n="${i}" aria-pressed="${String(s.done)}" aria-label="Serie ${i + 1} completada">${icon('check')}</button></div>`)}
+      <button class="tick" data-a="done" data-n="${n}" data-i-n="${i}" aria-pressed="${String(s.done)}" aria-label="Serie ${i + 1} completada">${icon('check')}</button></div>${dropRows(e, n, s, i)}`)}
     <div class="row"><button class="btn small" data-a="addSet" data-n="${n}">+ Serie</button>${e.sets.length > 1 && h`<button class="btn small" data-a="delSet" data-n="${n}">Quitar última</button>`}</div>
     <input class="noteinput" data-i="entryNote" data-n="${n}" value="${e.note}" placeholder="Nota del ejercicio" aria-label="Nota de ${e.name}"></section>`;
 }
 
+// Bajadas de peso sin descanso: siguen siendo la misma serie.
+function dropRows(e, n, s, i) {
+  const drops = s.drops || [], near = i === e.sets.findIndex(x => !x.done) || i === e.sets.findLastIndex(x => x.done);
+  return h`${drops.map((p, k) => h`<div class="set drop ${s.done ? 'done' : ''}"><span class="no" aria-hidden="true">↳</span>
+      <button class="load" data-a="load" data-n="${n}" data-i-n="${i}" data-p="${k}" aria-label="Serie ${i + 1}, bajada ${k + 1}, peso ${kgs(loadKg(p.load))}. Cambiar">${e.type === 'bw' && !loadKg(p.load) ? h`<b>Corporal</b><small>+ peso</small>` : h`<b>${e.type === 'bw' ? '+' : ''}${kgs(loadKg(p.load))}</b><small>${C.fmtKg(loadKg(p.load), other(U()))}</small>`}</button>
+      <div class="step"><button data-a="rep" data-n="${n}" data-i-n="${i}" data-p="${k}" data-d="-1" aria-label="Menos">${icon('minus')}</button><input inputmode="numeric" data-i="reps" data-n="${n}" data-i-n="${i}" data-p="${k}" value="${p.reps}" aria-label="Repeticiones, serie ${i + 1}, bajada ${k + 1}"><button data-a="rep" data-n="${n}" data-i-n="${i}" data-p="${k}" data-d="1" aria-label="Más">${icon('plus')}</button></div>
+      <button class="iconbtn" data-a="dropDel" data-n="${n}" data-i-n="${i}" data-p="${k}" aria-label="Quitar bajada ${k + 1} de la serie ${i + 1}">${icon('x')}</button></div>`)}
+    ${e.type !== 'time' && drops.length < 5 && loadKg((drops[drops.length - 1] || s).load) > 0 && (S.active.editing || near) && h`<button class="dropadd" data-a="drop" data-n="${n}" data-i-n="${i}" aria-label="Bajar peso en la serie ${i + 1}">↳ Bajar peso en la serie ${i + 1}</button>`}`;
+}
+
 function loadSheet() {
   const l = T.load, bar = l.mode === 'bar';
-  return h`<div class="sheethead"><h2>Peso · serie ${T.i + 1}</h2><button class="iconbtn" data-a="close" aria-label="Cerrar">${icon('x')}</button></div>
+  return h`<div class="sheethead"><h2>${T.p == null ? 'Peso' : `Bajada ${T.p + 1}`} · serie ${T.i + 1}</h2><button class="iconbtn" data-a="close" aria-label="Cerrar">${icon('x')}</button></div>
     ${seg('loadMode', [['bar', 'Barra + discos'], ['direct', 'Peso directo']], l.mode)}<div id="tot">${totals(l)}</div>
     ${bar ? h`${barbell(l)}
       ${l.plates.length ? h`<div class="platelist">${l.plates.map(p => h`<div class="row"><span class="key ${p.u}"></span><b class="grow">${p.v} ${p.u}</b><button class="iconbtn" data-a="plate" data-v="${p.v}" data-u="${p.u}" data-d="-1" aria-label="Quitar uno de ${p.v} ${p.u}">${icon('minus')}</button><span class="qty">${p.n}</span><button class="iconbtn" data-a="plate" data-v="${p.v}" data-u="${p.u}" data-d="1" aria-label="Agregar uno de ${p.v} ${p.u}">${icon('plus')}</button></div>`)}</div>` : ''}
       <p class="label">Agregar discos <b>por lado</b></p>${plateChips('plate')}
       <p class="label">Barra</p>${barChips(l.bar, 'loadBar')}
       <details class="calc"><summary>Calcular discos para un peso total</summary><div class="row"><input inputmode="decimal" id="goalW" placeholder="Total" aria-label="Peso total"><button class="btn" data-a="solve" data-u="kg">en kg</button><button class="btn" data-a="solve" data-u="lb">en lb</button></div></details>`
-    : h`<p class="sub">Si mezclas unidades, escribe las dos: se suman. En mancuernas y poleas dobles, anota el peso de una.${codesOf(S.active.entries[T.n].exId).includes('uni') ? ' Es unilateral: anota el peso de un solo lado.' : ''}</p>${['kg', 'lb'].map(u => { const d = u === 'kg' ? 2.5 : 5; return h`<div class="direct"><span class="key ${u}"></span><b>${u}</b><button class="iconbtn" data-a="dir" data-u="${u}" data-d="${-d}" aria-label="Menos ${d} ${u}">${icon('minus')}</button><input inputmode="decimal" data-i="dir" data-u="${u}" value="${l[u] || ''}" placeholder="0" aria-label="Peso en ${u}"><button class="iconbtn" data-a="dir" data-u="${u}" data-d="${d}" aria-label="Más ${d} ${u}">${icon('plus')}</button></div>`; })}`}
-    <label class="switch"><input type="checkbox" data-i="toRest" ${T.toRest ? h`checked` : ''}>Usar también en las series ${S.active.isNew ? 'siguientes' : 'que faltan'}</label>
+    : h`<p class="sub">Si mezclas unidades, escribe las dos: se suman. En mancuernas y poleas dobles, anota el peso de una.${codesOf(S.active.entries[T.n].exId).includes('uni') ? ' Es unilateral: anota el peso de un solo lado.' : ''}${['hack', 'prensa', 'prensa-horiz', 'sentadilla-pendulo'].includes(baseId(S.active.entries[T.n].exId)) ? ' Anota solo los discos, sin el peso del carro.' : ''}</p>${['kg', 'lb'].map(u => { const d = u === 'kg' ? 2.5 : 5; return h`<div class="direct"><span class="key ${u}"></span><b>${u}</b><button class="iconbtn" data-a="dir" data-u="${u}" data-d="${-d}" aria-label="Menos ${d} ${u}">${icon('minus')}</button><input inputmode="decimal" data-i="dir" data-u="${u}" value="${l[u] || ''}" placeholder="0" aria-label="Peso en ${u}"><button class="iconbtn" data-a="dir" data-u="${u}" data-d="${d}" aria-label="Más ${d} ${u}">${icon('plus')}</button></div>`; })}`}
+    ${T.p == null && h`<label class="switch"><input type="checkbox" data-i="toRest" ${T.toRest ? h`checked` : ''}>Usar también en las series ${S.active.isNew ? 'siguientes' : 'que faltan'}</label>`}
     <button class="btn primary big" data-a="saveLoad">Guardar peso</button>`;
 }
 
 const filterEx = () => [...exMap().values()].filter(e => !e.archived && (!V.muscle || e.muscle === V.muscle) && matches(e, V.q)).sort((a, b) => a.name.localeCompare(b.name, 'es'));
 const pickList = act => { const l = filterEx(); return l.length ? l.map(e => h`<button class="item" data-a="${act}" data-id="${e.id}"><div><b>${e.name}</b><small>${e.muscle}</small></div></button>`) : empty('No hay coincidencias. Puedes crear el ejercicio.'); };
 const pickerBody = act => h`<div class="filters"><input type="search" data-i="q" data-act="${act}" value="${V.q}" placeholder="Buscar" aria-label="Buscar ejercicio"><select data-i="muscle" data-act="${act}" aria-label="Músculo"><option value="">Todos</option>${MUSCLES.map(m => h`<option ${m === V.muscle ? h`selected` : ''}>${m}</option>`)}</select></div><div class="list" id="picklist">${pickList(act)}</div>`;
-const pickerSheet = () => h`<div class="sheethead"><h2>Agregar ejercicio</h2><button class="iconbtn" data-a="close" aria-label="Cerrar">${icon('x')}</button></div><button class="btn" data-a="newEx">Crear uno nuevo</button>${pickerBody('picked')}`;
+const pickerSheet = () => h`<div class="sheethead"><h2>${T.dest === 'swap' ? 'Cambiar por otro' : 'Agregar ejercicio'}</h2><button class="iconbtn" data-a="close" aria-label="Cerrar">${icon('x')}</button></div><button class="btn" data-a="newEx">Crear uno nuevo</button>${pickerBody('picked')}`;
 
 // Variantes: parte de lo escrito en el buscador o, si no, de la última que se usó.
 function guessCodes(ex) {
@@ -501,7 +519,7 @@ const variantSheet = () => {
   return h`<div class="sheethead"><h2>${ex.name}</h2><button class="iconbtn" data-a="close" aria-label="Cerrar">${icon('x')}</button></div>
     <p class="sub">Marca solo lo que quieras distinguir. Cada combinación lleva su propio progreso.</p>
     ${groupsOf(ex).map(g => h`<p class="label">${GROUPS[g].title}</p><div class="chips">${GROUPS[g].none && h`<button class="chip" data-a="code" data-g="${g}" data-c="" aria-pressed="${String(!GROUPS[g].opts.some(o => T.codes.includes(o[0])))}">${GROUPS[g].none}</button>`}${GROUPS[g].opts.map(([c, t]) => h`<button class="chip" data-a="code" data-g="${g}" data-c="${c}" aria-pressed="${String(T.codes.includes(c))}">${t}</button>`)}</div>`)}
-    <p><b>${variantOf(ex, T.codes).name}</b></p><button class="btn primary big" data-a="saveVariant">${T.dest === 'entry' || T.dest === 'item' ? 'Guardar' : 'Agregar'}</button>`;
+    <p><b>${variantOf(ex, T.codes).name}</b></p><button class="btn primary big" data-a="saveVariant">${['entry', 'item', 'swap'].includes(T.dest) ? 'Guardar' : 'Agregar'}</button>`;
 };
 
 const isDirect = () => T.ex.id.startsWith('x-') && (T.isNew ? T.kind === 'direct' : T.ex.type === 'weight' && T.ex.mode === 'direct');
@@ -561,6 +579,7 @@ async function syncLock() {
 const nextOrder = () => S.routines.reduce((n, r) => Math.max(n, r.order + 1), 0);
 const E = d => S.active.entries[+d.n];
 const SET = d => E(d).sets[+d.iN];
+const PART = d => (d.p == null ? SET(d) : SET(d).drops[+d.p]); // la serie o una de sus bajadas
 const newSession = (name, routineId) => ({ id: C.uid(), date: dayKey(), start: Date.now(), dur: 0, routineId, name, note: '', bwKg: lastBody('weightKg')?.weightKg || 0, entries: [] });
 const applyTheme = () => {
   const t = S.settings.theme;
@@ -650,11 +669,17 @@ const A = {
   moveItem(d) { const r = S.routines.find(x => x.id === d.id), [x] = r.items.splice(+d.n, 1); r.items.splice(+d.n + +d.d, 0, x); saveRoutine(r); render(); },
   delItem(d) { const r = S.routines.find(x => x.id === d.id); r.items.splice(+d.n, 1); saveRoutine(r); render(); },
 
-  pick: d => { T = { dest: d.for, id: d.id }; V.q = ''; V.muscle = ''; openSheet(pickerSheet); },
+  pick: d => { T = { dest: d.for, id: d.id, n: +d.n }; V.q = ''; V.muscle = ''; openSheet(pickerSheet); },
   picked(d) {
     const base = exById(d.id);
     if (!d.ready && groupsOf(base).length) { T = { ...T, base: base.id, codes: guessCodes(base) }; return openSheet(variantSheet); }
     const ex = base, item = defaultItem(ex);
+    if (T.dest === 'swap') {
+      const e = S.active.entries[T.n];
+      if (ex.type !== e.type) return toast('Ese ejercicio se anota de otra forma. Agrégalo aparte.', 'bad');
+      Object.assign(e, { exId: ex.id, name: ex.name, muscle: ex.muscle }); delete e.x2; delete e.applied; if (ex.x2) e.x2 = true;
+      saveActive(); closeSheet(); return render();
+    }
     if (T.dest === 'routine') { const r = S.routines.find(x => x.id === T.id); r.items.push(item); saveRoutine(r); } else { addToActive(ex.id, item); saveActive(); }
     closeSheet(); render();
   },
@@ -683,7 +708,7 @@ const A = {
     } else return A.picked({ id, ready: true });
     closeSheet(); render();
   },
-  newEx: () => { T = { dest: $('sheet').open ? T?.dest : null, id: T?.id, isNew: true, kind: 'direct', incV: '', incU: U(), ex: { id: 'x-' + C.uid(), name: V.q, muscle: V.muscle || 'Otro' } }; openSheet(exSheet); },
+  newEx: () => { T = { dest: $('sheet').open ? T?.dest : null, id: T?.id, n: T?.n, isNew: true, kind: 'direct', incV: '', incU: U(), ex: { id: 'x-' + C.uid(), name: V.q, muscle: V.muscle || 'Otro' } }; openSheet(exSheet); },
   editEx: d => { const ex = exById(d.id); T = { isNew: false, ex: { ...ex }, incV: ex.inc?.v || '', incU: ex.inc?.u || U() }; openSheet(exSheet); },
   async saveEx() {
     const ex = T.ex, t = T;
@@ -691,6 +716,7 @@ const A = {
     if (!ex.name) return toast('Escribe un nombre.', 'bad');
     if (t.isNew) { ex.type = t.kind === 'bw' || t.kind === 'time' ? t.kind : 'weight'; ex.mode = t.kind === 'bar' ? 'bar' : 'direct'; }
     if (!isDirect()) delete ex.dumb;
+    ex.chosen = true; // el músculo lo eligió la persona
     const v = C.pos(t.incV, 100);
     if (v) ex.inc = { v, u: t.incU }; else delete ex.inc;
     await storeEx(ex);
@@ -712,7 +738,7 @@ const A = {
     r?.items.forEach(i => addToActive(i.exId, i));
     saveActive(); syncLock(); navigator.storage?.persist?.(); go('entreno');
   },
-  rep(d) { const s = SET(d); s.reps = Math.max(0, s.reps + +d.d); saveActive(); render(); },
+  rep(d) { const s = PART(d); s.reps = Math.max(0, s.reps + +d.d); saveActive(); render(); },
   async done(d) {
     const e = E(d), s = SET(d);
     wakeAudio();
@@ -735,7 +761,7 @@ const A = {
     }
     saveActive(); render();
   },
-  addSet(d) { const e = E(d), l = e.sets[e.sets.length - 1]; e.sets.push({ ...C.clone(l), done: !!S.active.editing, rpe: 0 }); saveActive(); render(); },
+  addSet(d) { const e = E(d), { drops, ...l } = e.sets[e.sets.length - 1]; e.sets.push({ ...C.clone(l), done: !!S.active.editing, rpe: 0 }); saveActive(); render(); },
   async delSet(d) {
     const e = E(d);
     if (!S.active.isNew && e.sets[e.sets.length - 1].done && !await ask('Quitar serie', 'La última serie ya está completada. ¿Quitarla?', 'Quitar', true)) return;
@@ -748,14 +774,16 @@ const A = {
     e.applied = true; saveActive(); render();
   },
   entryMenu: d => openSheet(() => h`<div class="sheethead"><h2>${E(d).name}</h2><button class="iconbtn" data-a="close" aria-label="Cerrar">${icon('x')}</button></div><label class="field">Descanso entre series<select data-i="entryRest" data-n="${d.n}">${restOptions(E(d).target.rest)}</select></label><div class="stack">
-    ${groupsOf(exById(baseId(E(d).exId), E(d))).length > 0 && h`<button class="btn big primary" data-a="variant" data-n="${d.n}">Cambiar agarre o variante</button>`}<button class="btn big" data-a="moveEntry" data-n="${d.n}" data-d="-1" ${+d.n === 0 ? h`disabled` : ''}>Mover arriba</button><button class="btn big" data-a="moveEntry" data-n="${d.n}" data-d="1" ${+d.n === S.active.entries.length - 1 ? h`disabled` : ''}>Mover abajo</button><button class="btn big danger" data-a="delEntry" data-n="${d.n}">Quitar de este entrenamiento</button></div>`),
+    ${groupsOf(exById(baseId(E(d).exId), E(d))).length > 0 && h`<button class="btn big primary" data-a="variant" data-n="${d.n}">Cambiar agarre o variante</button>`}<button class="btn big" data-a="pick" data-for="swap" data-n="${d.n}">Cambiar por otro ejercicio</button><button class="btn big" data-a="moveEntry" data-n="${d.n}" data-d="-1" ${+d.n === 0 ? h`disabled` : ''}>Mover arriba</button><button class="btn big" data-a="moveEntry" data-n="${d.n}" data-d="1" ${+d.n === S.active.entries.length - 1 ? h`disabled` : ''}>Mover abajo</button><button class="btn big danger" data-a="delEntry" data-n="${d.n}">Quitar de este entrenamiento</button></div>`),
   moveEntry(d) { const l = S.active.entries, [x] = l.splice(+d.n, 1); l.splice(+d.n + +d.d, 0, x); saveActive(); closeSheet(); render(); },
   async delEntry(d) {
     if (C.doneSets(E(d)).length && !await ask('Quitar ejercicio', 'Se perderán las series que ya completaste.', 'Quitar', true)) return;
     S.active.entries.splice(+d.n, 1); saveActive(); closeSheet(); render();
   },
 
-  load: d => { T = { n: +d.n, i: +d.iN, load: C.clone(SET(d).load), toRest: true }; openSheet(loadSheet); },
+  load: d => { T = { n: +d.n, i: +d.iN, p: d.p == null ? null : +d.p, load: C.clone(PART(d).load), toRest: d.p == null }; openSheet(loadSheet); },
+  drop(d) { const s = SET(d), l = s.drops || []; T = { n: +d.n, i: +d.iN, p: l.length, isDrop: true, load: C.clone((l[l.length - 1] || s).load), toRest: false }; openSheet(loadSheet); },
+  dropDel(d) { const s = SET(d); s.drops.splice(+d.p, 1); if (!s.drops.length) delete s.drops; saveActive(); render(); },
   plate: d => { T.load = C.addPlate(T.load, +d.v, d.u, +(d.d || 1)); drawSheet(); },
   loadBar: d => { T.load.bar = { v: +d.v, u: d.u }; drawSheet(); },
   dir: d => { T.load[d.u] = Math.max(0, round(T.load[d.u] + +d.d, 2)); drawSheet(); },
@@ -768,13 +796,23 @@ const A = {
   },
   saveLoad() {
     const e = S.active.entries[T.n];
-    e.sets.forEach((s, i) => { if (i === T.i || (T.toRest && i > T.i && (S.active.isNew || !s.done))) s.load = C.clone(T.load); });
+    if (T.p != null) {
+      const s = e.sets[T.i], l = s.drops || [], prev = T.p ? l[T.p - 1] : s;
+      if (loadKg(T.load) >= loadKg(prev.load)) return toast(`Pon menos de ${kgs(loadKg(prev.load))}: es una bajada de peso.`, 'bad');
+      if (e.type === 'weight' && !loadKg(T.load)) return toast('Escribe el peso.', 'bad');
+      if (!T.isDrop && l[T.p + 1] && loadKg(T.load) <= loadKg(l[T.p + 1].load)) return toast('La bajada siguiente pesa igual o más. Cámbiala primero.', 'bad');
+      if (T.isDrop) s.drops = [...l, { load: C.clone(T.load), reps: s.reps || e.target.repMin }]; else l[T.p].load = C.clone(T.load);
+      saveActive(); closeSheet(); return render();
+    }
+    const hit = e.sets.filter((s, i) => i === T.i || (T.toRest && i > T.i && (S.active.isNew || !s.done)));
+    if (hit.some(s => s.drops && loadKg(s.drops[0].load) >= loadKg(T.load))) return toast('Una bajada pesa igual o más que eso. Cámbiala o quítala primero.', 'bad');
+    hit.forEach(s => { s.load = C.clone(T.load); });
     saveActive(); closeSheet(); render();
   },
 
   async finish() {
     const a = S.active, clean = { ...a, entries: a.entries.map(({ applied, ...e }) => ({ ...e, sets: C.doneSets(e) })).filter(e => e.sets.length) };
-    if (a.entries.some(e => e.sets.some(s => s.done && !(s.reps > 0)))) return toast('Hay series marcadas con 0 repeticiones. Corrígelas o desmárcalas.', 'bad');
+    if (a.entries.some(e => e.sets.some(s => s.done && [s, ...(s.drops || [])].some(p => !(p.reps > 0))))) return toast('Hay series marcadas con 0 repeticiones. Corrígelas o desmárcalas.', 'bad');
     if (!clean.entries.length) return toast('Marca al menos una serie como completada.', 'bad');
     // Se mira lo que muestra el campo: una fecha vacía o futura no se guarda con la anterior.
     if (a.editing && (a.date > dayKey() || document.querySelector('[data-i=aDate]')?.value !== a.date)) return toast('Revisa la fecha: no puede estar vacía ni ser futura.', 'bad');
@@ -829,12 +867,14 @@ const A = {
 
   rankCreate: () => enterRank(K.newCode(), false),
   rankJoin() { const c = K.cleanCode(T.code); return c ? enterRank(c, true) : toast('El código tiene 12 letras y números.', 'bad'); },
+  rankOk() { S.settings.rank.ok = true; saveSettings(); syncRank(); render(); },
   rankSync: () => { R.err = ''; syncRank(); toast('Actualizando…'); },
   async rankCopy() {
     try { await navigator.clipboard.writeText(K.showCode(S.settings.rank.code)); toast('Código copiado'); } catch { toast('Mantén presionado el código para copiarlo.'); }
   },
   async rankLeave() {
-    if (!await ask('Salir del grupo', 'Se borrarán de internet tu nombre, tus puntos y los entrenamientos que compartiste. Los de este celular se conservan.', 'Salir', true)) return;
+    if (R.restoring || R.leaving) return;
+    if (!await ask('Salir del grupo', 'Se borrarán de internet tu nombre, tus ejercicios con sus marcas y los entrenamientos que compartiste. Los de este celular se conservan.', 'Salir', true)) return;
     // Primero termina lo que se esté subiendo: si no, podría volver a escribir la fila después de borrarla.
     const me = S.settings.rank;
     R.leaving = true; again = false; toast('Saliendo…');
@@ -922,10 +962,24 @@ function download(file) {
   a.href = URL.createObjectURL(file); a.download = file.name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
+// Agrega entrenamientos de un archivo. Nunca borra ni cambia los días que ya tienen algo registrado.
+async function addFile(list) {
+  const { fresh, update, skip } = C.planAdd(S.sessions, list), n = fresh.length, days = l => l.map(s => shortDate(s.date)).join(', ');
+  const kept = skip.length ? ` No se tocarán los días que ya tienes: ${days(skip)}.` : '';
+  if (!n && !update.length) return toast('No hay días nuevos en ese archivo.', 'bad');
+  const text = [n && `Se agregarán ${n} ${n === 1 ? 'entrenamiento' : 'entrenamientos'}: ${days(fresh)}.`, update.length && `Se reemplazarán ${update.length} que ya vinieron de un archivo, con los cambios que les hayas hecho: ${days(update)}.`].filter(Boolean).join(' ');
+  if (!await ask('Agregar entrenamientos', text + kept, n ? 'Agregar' : 'Reemplazar')) return;
+  const ready = [...fresh, ...update].map(s => ({ ...s, saved: Date.now(), entries: s.entries.map(e => { const x = exById(e.exId, e); const { x2, ...rest } = e; return { ...rest, name: x.name, muscle: x.muscle, type: x.type, ...(x.x2 ? { x2: true } : {}) }; }) }));
+  await save(DB.putMany('sessions', ready));
+  const ids = new Set(ready.map(s => s.id));
+  S.sessions = [...S.sessions.filter(s => !ids.has(s.id)), ...ready];
+  render(); toast(`Listo: ${ready.length} ${ready.length === 1 ? 'entrenamiento guardado' : 'entrenamientos guardados'}`); syncRank();
+}
 // El volumen unilateral sigue siempre la ficha actual del ejercicio, también en lo ya registrado.
 function syncSides() {
   const m = exMap();
   [...S.sessions, S.active].forEach(s => s?.entries.forEach(e => {
+    if (['aductor', 'adu-polea'].includes(e.exId)) e.muscle = m.get(e.exId).muscle; // antes estaban en Glúteo
     const base = codesOf(e.exId).includes('uni') && m.get(baseId(e.exId));
     if (!base) return;
     if (variantOf(base, codesOf(e.exId)).x2) e.x2 = true; else delete e.x2;
@@ -965,7 +1019,7 @@ const I = {
   entryRest: (v, d) => { E(d).target.rest = +v; saveActive(); render(); },
   sessionNote: v => { S.active.note = v; saveActive(); },
   entryNote: (v, d) => { E(d).note = v; saveActive(); },
-  reps: (v, d) => { SET(d).reps = setNum(v, 9999); saveActive(); },
+  reps: (v, d) => { PART(d).reps = setNum(v, 9999); saveActive(); },
   rpe: (v, d) => { SET(d).rpe = num(v); saveActive(); },
   exId: v => { V.exId = v; render(); },
   range: v => { V.range = +v; render(); },
@@ -1001,20 +1055,36 @@ const I = {
   restDef: v => { S.settings.rest = setNum(v, 1800); saveSettings(); },
   sound: (v, d, el) => { S.settings.sound = el.checked; saveSettings(); },
   wake: (v, d, el) => { S.settings.wake = el.checked; saveSettings(); syncLock(); },
-  async import(v, d, el) {
+  async addFrom(v, d, el) {
     const file = el.files[0];
     el.value = '';
     if (!file) return;
     if (S.active) return toast('Primero termina el entrenamiento en curso.', 'bad');
+    let o;
+    try { o = JSON.parse(await file.text()); } catch { return toast('El archivo está dañado o no es de la app.', 'bad'); }
+    if (!C.isAddFile(o)) return toast('Este archivo no es para agregar entrenamientos. Si es una copia, usa Restaurar una copia.', 'bad');
+    await addFile(C.cleanAdd(o));
+  },
+  async import(v, d, el) {
+    const file = el.files[0];
+    if (R.leaving || R.joining || R.restoring) { el.value = ''; return toast('Espera a que termine de conectarse el ranking.', 'bad'); }
+    el.value = '';
+    if (!file) return;
+    if (S.active) return toast('Primero termina el entrenamiento en curso.', 'bad');
     let data;
-    try { data = C.cleanBackup(JSON.parse(await file.text())); } catch (e) { return toast(e instanceof SyntaxError ? 'El archivo está dañado o no es una copia.' : e.message, 'bad'); }
+    try { const o = JSON.parse(await file.text()); if (C.isAddFile(o)) return addFile(C.cleanAdd(o)); data = C.cleanBackup(o); } catch (e) { return toast(e instanceof SyntaxError ? 'El archivo está dañado o no es una copia.' : e.message, 'bad'); }
     if (!await ask('Restaurar copia', `La copia tiene ${data.sessions.length} entrenamientos y ${data.routines.length} rutinas. Reemplazará todo lo que hay en este celular (${S.sessions.length} entrenamientos).`, 'Reemplazar', true)) return;
     // Una copia ajena traería el lugar de otra persona en el ranking: se confirma antes de usarlo.
     const now = S.settings.rank, his = data.settings.rank;
-    let back = null;
-    if (!now && his && Cloud.ready() && await ask('Volver al ranking', `Esta copia tiene el lugar de "${his.name}" en un grupo. Si eres tú, puedes recuperarlo. Tus entrenamientos no se compartirán hasta que lo actives.`, 'Soy yo, volver')) back = { ...his, share: false };
-    data.settings.rank = S.settings.rank || back; // se lee al final: pudo entrar o salir de un grupo mientras se preguntaba
-    await save(DB.replaceAll(data)); await load(); R.list = null; render(); syncRank(); toast('Copia restaurada');
+    R.restoring = true;
+    try {
+      await R.job;
+      let back = null;
+      if (!now && his && Cloud.ready() && await ask('Volver al ranking', `Esta copia tiene el lugar de "${his.name}" en un grupo. Si eres tú, puedes recuperarlo. Tus entrenamientos no se compartirán hasta que lo actives.`, 'Soy yo, volver')) back = { ...his, share: false };
+      data.settings.rank = S.settings.rank || back; // se lee al final: pudo entrar o salir de un grupo mientras se preguntaba
+      await save(DB.replaceAll(data)); await load(); R.list = null; render(); toast('Copia restaurada');
+    } finally { R.restoring = false; }
+    syncRank();
   },
 };
 
