@@ -14,11 +14,17 @@ Sube el contenido de esta carpeta a cualquier alojamiento con HTTPS (por ejemplo
 ## Registrar días anteriores
 En Hoy, toca "Registrar uno anterior" o un día sin marcar del calendario. Puedes empezar en blanco, con una rutina o copiando otro entrenamiento. Las gráficas y los récords se ordenan por la fecha en que entrenaste.
 
+## Agregar entrenamientos de un archivo
+En Más, "Agregar entrenamientos de un archivo" suma días desde un JSON con `app: 'gym-log-add'` y `sessions`, igual que en una copia. No toca los días que ya tienen algo; si el entrenamiento vino antes de un archivo (mismo `id`), lo reemplaza.
+
 ## Índice de fuerza
 Compara cada serie con personas comunes que entrenan, del mismo sexo y con peso o edad parecidos. Las tablas y sus fuentes están en `js/standards.js`; en la app, en Progreso, "De dónde sale". El índice es el promedio de los percentiles de los últimos 6 meses. Las tablas de sentadilla y peso muerto son CC BY-NC-ND: solo para uso no comercial, citando la fuente y sin modificarlas.
 
 ## Ranking
-Opcional y por grupos con código, sin correo ni contraseña. Necesita un proyecto gratuito de Firebase: sus datos van en `js/cloud.js`. Si copias esta app, usa tu propio proyecto: activa el acceso anónimo sin limpieza automática y publica las reglas del final. Sale de cada celular el nombre elegido, los puntos, los días y la meta de la semana, la fecha de actualización y hasta cuándo vale el peso; los entrenamientos, solo si la persona lo activa. Con entrenamientos y puntos a la vista se puede estimar el peso corporal, y la app lo avisa al activarlo. La copia de seguridad incluye el acceso al ranking: no se comparte, y conviene usar una sola instalación por persona. El peso se pide cada 30 días y el puesto se pausa a los 45.
+Opcional y por grupos con código, sin correo ni contraseña. Necesita un proyecto gratuito de Firebase: sus datos van en `js/cloud.js`. Si copias esta app, usa tu propio proyecto: activa el acceso anónimo sin limpieza automática y publica las reglas del final. El puntaje compara a las personas del grupo en cualquier ejercicio que hagan al menos dos: la mejor marca vale 100 y las demás su proporción; se promedian los ejercicios de empuje, tirón y pierna, y luego esos resultados. La marca es el 1RM estimado entre el peso corporal elevado a 2/3, con ajuste por sexo y por edad desde los 41 años. La constancia de la semana y la mejora del mes son extras que no cambian el puntaje. Sale de cada celular el nombre elegido, los ejercicios de los últimos 90 días con su marca ajustada, los días y la meta de la semana, la mejora del mes, la fecha de actualización y hasta cuándo vale el último peso; los entrenamientos, solo si la persona lo activa. Con entrenamientos y puntos a la vista se puede estimar el peso corporal, y la app lo avisa al activarlo. La copia de seguridad incluye el acceso al ranking: no se comparte, y conviene usar una sola instalación por persona. Quien conozca las series de alguien puede estimar su peso a partir de la marca. El peso corporal se pide cada 30 días y el puesto se pausa a los 45.
+
+## Series con bajada de peso
+Una serie puede llevar varias partes sin descanso, por ejemplo 40 kg × 5 + 30 kg × 5. Cuenta como una serie: el volumen suma todo y los récords, la sugerencia de subir y el ranking usan la primera parte.
 
 ## Convenciones
 - **Descanso:** 3 minutos por defecto. Se cambia en Más, en cada rutina o en el menú de cada ejercicio.
