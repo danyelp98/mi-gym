@@ -338,7 +338,7 @@ export function cleanBackup(o) {
 
 // Archivo para agregar entrenamientos sin tocar lo demás. Lleva otro nombre para que una versión vieja no lo tome por una copia.
 export const isAddFile = o => o?.app === 'gym-log-add';
-export const cleanAdd = o => cleanBackup({ app: 'gym-log', routines: [], sessions: arr(o.sessions) }).sessions.filter(s => s.entries.length);
+export const cleanAdd = o => cleanBackup({ app: 'gym-log', routines: [], sessions: arr(o.sessions) }).sessions.filter((s, i, l) => s.entries.length && l.findIndex(x => x.id === s.id) === i);
 // Los días que ya tienen algo no se tocan. Un entrenamiento que vino antes de un archivo (mismo id) se actualiza.
 export function planAdd(old, extra) {
   const ids = new Set(old.map(s => s.id)), busy = new Set(old.filter(s => !extra.some(x => x.id === s.id)).map(s => s.date));

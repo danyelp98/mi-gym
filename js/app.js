@@ -10,7 +10,7 @@ import { SOURCES, hasData, rankSet, better, praise } from './standards.js';
 const { num, round, loadKg, describeLoad, dayKey } = C;
 const S = { exercises: [], routines: [], sessions: [], body: [], settings: { ...C.DEFAULTS }, active: null };
 const V = { month: dayKey().slice(0, 7), range: 90, metric: 'kg', exId: null, week: C.weekStart(dayKey()), body: 'weightKg', q: '', muscle: '', volKind: 'line', volMuscle: '' };
-const APP = '1.11', AUTHOR = 'Mateo Pinto';
+const APP = '1.12', AUTHOR = 'Mateo Pinto';
 const N = window.GymApp; // solo existe dentro del APK de Android
 let T = null; // borrador de la hoja abierta
 let rest = null; // {end, total}
@@ -962,18 +962,22 @@ function download(file) {
   a.href = URL.createObjectURL(file); a.download = file.name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
-// Agrega entrenamientos de un archivo. Nunca borra ni cambia los días que ya tienen algo registrado.
+// Agrega entrenamientos de un archivo. Los días con algo registrado a mano no se tocan; los que ya vinieron de un archivo
+// solo se reemplazan si la persona lo confirma aparte.
 async function addFile(list) {
-  const { fresh, update, skip } = C.planAdd(S.sessions, list), n = fresh.length, days = l => l.map(s => shortDate(s.date)).join(', ');
+  const { fresh, update, skip } = C.planAdd(S.sessions, list), days = l => l.map(s => shortDate(s.date)).join(', ');
   const kept = skip.length ? ` No se tocarán los días que ya tienes: ${days(skip)}.` : '';
-  if (!n && !update.length) return toast('No hay días nuevos en ese archivo.', 'bad');
-  const text = [n && `Se agregarán ${n} ${n === 1 ? 'entrenamiento' : 'entrenamientos'}: ${days(fresh)}.`, update.length && `Se reemplazarán ${update.length} que ya vinieron de un archivo, con los cambios que les hayas hecho: ${days(update)}.`].filter(Boolean).join(' ');
-  if (!await ask('Agregar entrenamientos', text + kept, n ? 'Agregar' : 'Reemplazar')) return;
-  const ready = [...fresh, ...update].map(s => ({ ...s, saved: Date.now(), entries: s.entries.map(e => { const x = exById(e.exId, e); const { x2, ...rest } = e; return { ...rest, name: x.name, muscle: x.muscle, type: x.type, ...(x.x2 ? { x2: true } : {}) }; }) }));
-  await save(DB.putMany('sessions', ready));
-  const ids = new Set(ready.map(s => s.id));
-  S.sessions = [...S.sessions.filter(s => !ids.has(s.id)), ...ready];
-  render(); toast(`Listo: ${ready.length} ${ready.length === 1 ? 'entrenamiento guardado' : 'entrenamientos guardados'}`); syncRank();
+  if (!fresh.length && !update.length) return toast('No hay días nuevos en ese archivo.', 'bad');
+  if (!lastBody('weightKg') && list.some(s => s.entries.some(e => e.type === 'bw')) && !await ask('Falta tu peso corporal', 'Sin él, las dominadas y similares no sumarán tu peso en el volumen. Puedes cancelar, registrarlo en Cuerpo y volver.', 'Seguir así')) return;
+  const ready = [];
+  if (fresh.length && await ask('Agregar entrenamientos', `Se agregarán ${fresh.length} ${fresh.length === 1 ? 'entrenamiento' : 'entrenamientos'}: ${days(fresh)}.${kept}`, 'Agregar')) ready.push(...fresh);
+  if (update.length && await ask('Reemplazar los ya importados', `Estos días ya vinieron de un archivo: ${days(update)}. Si los reemplazas, se perderán los cambios que les hayas hecho.${fresh.length ? '' : kept}`, 'Reemplazar', true)) ready.push(...update);
+  if (!ready.length) return;
+  const done = ready.map(s => ({ ...s, saved: Date.now(), bwKg: C.bodyWeightAt(S.body, s.date) || s.bwKg, entries: s.entries.map(e => { const x = exById(e.exId, e), { x2, ...rest } = e; return { ...rest, name: x.name, muscle: x.muscle, type: x.type, ...(x.x2 ? { x2: true } : {}) }; }) }));
+  await save(DB.putMany('sessions', done));
+  const ids = new Set(done.map(s => s.id));
+  S.sessions = [...S.sessions.filter(s => !ids.has(s.id)), ...done];
+  render(); toast(`Listo: ${done.length} ${done.length === 1 ? 'entrenamiento guardado' : 'entrenamientos guardados'}`); syncRank();
 }
 // El volumen unilateral sigue siempre la ficha actual del ejercicio, también en lo ya registrado.
 function syncSides() {
