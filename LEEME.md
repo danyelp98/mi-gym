@@ -15,7 +15,7 @@ Sube el contenido de esta carpeta a cualquier alojamiento con HTTPS (por ejemplo
 En Hoy, toca "Registrar uno anterior" o un día sin marcar del calendario. Puedes empezar en blanco, con una rutina o copiando otro entrenamiento. Las gráficas y los récords se ordenan por la fecha en que entrenaste.
 
 ## Agregar entrenamientos de un archivo
-En Más, "Agregar entrenamientos de un archivo" suma días desde un JSON con `app: 'gym-log-add'` y `sessions`, igual que en una copia. No toca los días que ya tienen algo; si el entrenamiento vino antes de un archivo (mismo `id`), lo reemplaza.
+En Más, "Agregar entrenamientos de un archivo" suma días desde un JSON con `app: 'gym-log-add'` y `sessions`, igual que en una copia. No toca los días que ya tienen algo; si el entrenamiento vino antes de un archivo (mismo `id`), pregunta aparte si reemplazarlo.
 
 ## Índice de fuerza
 Compara cada serie con personas comunes que entrenan, del mismo sexo y con peso o edad parecidos. Las tablas y sus fuentes están en `js/standards.js`; en la app, en Progreso, "De dónde sale". El índice es el promedio de los percentiles de los últimos 6 meses. Las tablas de sentadilla y peso muerto son CC BY-NC-ND: solo para uso no comercial, citando la fuente y sin modificarlas.
