@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mi Gym</title>
+<meta name="description" content="Registro personal de entrenamientos">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0f1214">
+<meta name="apple-mobile-web-app-title" content="Mi Gym">
+<meta name="format-detection" content="telephone=no">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('gym-theme') || 'dark'; } catch { document.documentElement.dataset.theme = 'dark'; }</script>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="update" hidden><span>Hay una versión nueva.</span><button class="btn small" data-a="update">Actualizar</button></div>
+<main id="main"></main>
+<div id="rest" hidden><i id="restP"></i><button data-a="restAdd" data-d="-15" aria-label="15 segundos menos">−15</button><div><small>Descanso</small><b id="restT" role="timer"></b></div><button data-a="restAdd" data-d="15" aria-label="15 segundos más">+15</button><button data-a="restSkip">Saltar</button></div>
+<nav id="nav" aria-label="Secciones"></nav>
+<dialog id="sheet"></dialog>
+<dialog id="confirm"></dialog>
+<div id="toast" role="status" popover="manual"></div>
+<script type="module" src="js/app.js" onerror="document.getElementById('main').textContent='No se pudo cargar la app. Revisa tu conexión y vuelve a abrirla. Tus datos siguen guardados.'"></script>
+</body>
+</html>

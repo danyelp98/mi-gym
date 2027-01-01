@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="es"><meta charset="utf-8"><title>Pruebas de cálculos</title>
+<body style="font:16px system-ui;padding:16px"><h1>Pruebas de cálculos</h1><p id="sum"></p><ul id="out"></ul>
+<script type="module">
+import * as C from './js/core.js';
+import * as K from './js/ranking.js';
+import { rankSet, percentile, praise, STEPS } from './js/standards.js';
+import { LIBRARY, GROUPS, groupsOf, variantOf, variantId, codesOf, baseId, matches, codesFrom } from './js/exercises.js';
+let ok = 0, bad = 0;
+const near = (a, b, e = 0.001) => Math.abs(a - b) <= e;
+const t = (name, cond, got) => { cond ? ok++ : bad++; const li = document.createElement('li'); li.textContent = `${cond ? 'OK' : 'FALLA'} · ${name}${cond ? '' : ' → ' + JSON.stringify(got)}`; out.append(li); };
+const out = document.getElementById('out');
+const bar = (plates, b = { v: 20, u: 'kg' }) => ({ mode: 'bar', bar: b, plates });
+const direct = (kg, lb = 0) => ({ mode: 'direct', kg, lb });
+
+const mix = bar([{ v: 45, u: 'lb', n: 1 }, { v: 10, u: 'kg', n: 1 }]);
+t('Barra 20 kg + (45 lb + 10 kg) por lado = 80.823 kg', near(C.loadKg(mix), 80.8233), C.loadKg(mix));
+t('El mismo total en lb = 178.185', near(C.fromKg(C.loadKg(mix), 'lb'), 178.185, 0.01), C.fromKg(C.loadKg(mix), 'lb'));
+t('Directo 20 kg + 10 lb', near(C.loadKg(direct(20, 10)), 24.5359), C.loadKg(direct(20, 10)));
+t('Descripción mixta', C.describeLoad(mix) === 'Barra 20 kg + por lado: 45 lb + 10 kg', C.describeLoad(mix));
+t('Coma decimal', C.num('62,5') === 62.5);
+
+let l = C.addIncrement(bar([{ v: 1.25, u: 'kg', n: 1 }]), { v: 2.5, u: 'kg' }, C.ALL_PLATES);
+t('1.25 + 1.25 se junta en 2.5', l.plates.length === 1 && l.plates[0].v === 2.5 && l.plates[0].n === 1, l);
+l = C.addIncrement(mix, { v: 2.5, u: 'kg' }, C.ALL_PLATES);
+t('Incremento suma 2.5 kg exactos', near(C.loadKg(l) - C.loadKg(mix), 2.5), l);
+t('No modifica la carga original', mix.plates.length === 2);
+
+for (const target of [20, 60, 82.5, 100, 137.5, 180]) {
+  const r = C.solvePlates(target, { v: 20, u: 'kg' }, C.ALL_PLATES);
+  t(`Discos para ${target} kg (dif. ${C.round(r.diff, 2)})`, Math.abs(r.diff) <= 0.6 && near(C.loadKg(r.load), r.total), r);
+}
+const lbs = C.solvePlates(C.toKg(225, 'lb'), { v: 45, u: 'lb' }, C.ALL_PLATES.filter(p => p.u === 'lb'));
+t('225 lb = 2 discos de 45 por lado', lbs.load.plates.length === 1 && lbs.load.plates[0].v === 45 && lbs.load.plates[0].n === 2, lbs);
+t('Objetivo menor que la barra', C.solvePlates(10, { v: 20, u: 'kg' }, C.ALL_PLATES).load.plates.length === 0);
+
+t('1RM Epley 100×5', near(C.e1rm(100, 5), 116.667), C.e1rm(100, 5));
+t('1RM con 1 rep = el peso', C.e1rm(100, 1) === 100);
+t('1RM no se estima con más de 12', C.e1rm(50, 15) === 0);
+
+const S = (load, reps, o = {}) => ({ load, reps, rpe: 0, done: true, ...o });
+const target = { sets: 3, repMin: 8, repMax: 10, rest: 90 };
+const E = (sets, type = 'weight') => ({ exId: 'press-banca', name: 'x', muscle: 'Pecho', type, target, sets });
+const ex = LIBRARY.find(e => e.id === 'press-banca');
+const sug = (sets) => C.suggest(E(sets), target, ex, 'kg');
+t('Sube al completar todo', sug([S(mix, 10), S(mix, 10), S(mix, 11)]).kind === 'up');
+t('Mantiene con RPE 10', sug([S(mix, 10), S(mix, 10), S(mix, 10, { rpe: 10 })]).kind === 'keep');
+t('Mantiene si faltan reps', sug([S(mix, 10), S(mix, 9), S(mix, 8)]).kind === 'keep');
+t('No sube si faltó una serie', sug([S(mix, 10), S(mix, 10)]).kind === 'keep');
+t('Avisa si quedó corto', sug([S(mix, 5), S(mix, 5), S(mix, 4)]).kind === 'down');
+t('Máquina en lb sube en lb', C.incrementFor(ex, direct(0, 100), 'kg').u === 'lb');
+
+t('Sin discos de 1.25 kg usa el siguiente par', C.incrementFor(ex, mix, 'kg', C.ALL_PLATES.filter(p => p.v !== 1.25 && p.u === 'kg')).v === 5);
+t('Sin 1.25 kg propone el par de 2.5 lb, no el doble', (i => i.v === 5 && i.u === 'lb')(C.incrementFor(ex, mix, 'kg', C.ALL_PLATES.filter(p => p.v !== 1.25))));
+const full = [S(mix, 10), S(mix, 10), S(mix, 10)];
+t('Con solo discos grandes no propone un salto brusco', C.suggest(E(full), target, ex, 'kg', [{ v: 45, u: 'lb' }, { v: 10, u: 'kg' }]).kind === 'keep');
+t('Con discos mixtos sin 1.25 kg sí propone subir', C.suggest(E(full), target, ex, 'kg', C.ALL_PLATES.filter(p => p.v !== 1.25)).kind === 'up');
+t('En lb y con discos en kg sin 1.25 propone subir', C.suggest(E(full), target, ex, 'lb', C.ALL_PLATES.filter(p => p.u === 'kg' && p.v !== 1.25)).kind === 'up');
+t('Incremento propio de 1 kg no se bloquea', C.suggest(E(full), target, { ...ex, inc: { v: 1, u: 'kg' } }, 'kg', C.ALL_PLATES).kind === 'up');
+t('Pierna en lb con discos en kg desde 5 propone subir', C.suggest(E(full), target, { ...ex, muscle: 'Cuádriceps' }, 'lb', C.ALL_PLATES.filter(p => p.u === 'kg' && p.v >= 5)).kind === 'up');
+t('Subir de peso corporal no es récord', C.newRecords({ kg: 0, e1: 90, reps: 8 }, { kg: 0, e1: 95, reps: 8 }, 'bw').length === 0);
+const mv = C.monthlyVolume([{ date: '2025-11-30', bwKg: 0, entries: [E([S(direct(10), 10)])] }], '2026-01-05');
+t('Volumen mensual cruza el año e incluye meses vacíos', mv.map(m => m.d + ':' + m.y).join() === '2025-11-01:100,2025-12-01:0,2026-01-01:0', mv);
+const b1 = C.bestOf(E([S(direct(60), 10), S(direct(70), 5), S(direct(200), 5, { done: false })]));
+t('Marca ignora series sin completar', b1.kg === 70 && b1.vol === 950, b1);
+t('Primera vez no es récord', C.newRecords(null, b1, 'weight').length === 0);
+t('Récord de peso', C.newRecords({ kg: 65, e1: 90, reps: 10 }, b1, 'weight').join() === 'peso', C.newRecords({ kg: 65, e1: 90, reps: 10 }, b1, 'weight'));
+const bw = C.bestOf(E([S(direct(10), 5)], 'bw'), 70);
+t('Dominadas lastradas: volumen usa peso corporal', bw.vol === 400 && bw.kg === 10, bw);
+
+t('Semana empieza lunes', C.weekStart('2026-12-31') === '2026-12-28' && C.weekStart('2027-01-03') === '2026-12-28');
+const ss = ['2026-12-14', '2026-12-16', '2026-12-21', '2026-12-23', '2026-12-29'].map((date, i) => ({ id: '' + i, date, start: i, entries: [], routineId: i % 2 ? 'b' : 'a' }));
+t('Racha: semana en curso no la rompe', C.streak(ss, 2, '2026-12-31') === 2, C.streak(ss, 2, '2026-12-31'));
+t('Racha cruza el año', C.streak(ss, 1, '2027-01-01') === 3, C.streak(ss, 1, '2027-01-01'));
+t('Siguiente rutina', C.nextRoutine([{ id: 'a' }, { id: 'b' }], ss).id === 'b');
+t('IMC 70 kg / 175 cm', near(C.bmi(70, 175), 22.857));
+
+t('Descanso por defecto 3 min', C.cleanSettings({}).rest === 180 && C.DEFAULTS.rest === 180);
+const se1 = [{ entries: [{ target: { rest: 90 } }] }], st1 = { rest: 90 }, ro1 = [{ items: [{ rest: 90 }, { rest: 60 }] }];
+t('Descanso anterior de 90 s pasa a 3 min una sola vez', C.upgradeRest(st1, ro1, se1) && se1[0].entries[0].target.rest === 180 && st1.rest === 180 && ro1[0].items[0].rest === 180 && ro1[0].items[1].rest === 60 && !C.upgradeRest(st1, ro1));
+const bod = [{ date: '2026-12-10', weightKg: 72 }, { date: '2026-12-20', weightKg: 71 }];
+t('Peso corporal según la fecha', C.bodyWeightAt(bod, '2026-12-15') === 72 && C.bodyWeightAt(bod, '2026-12-25') === 71 && C.bodyWeightAt(bod, '2026-12-01') === 72 && C.bodyWeightAt([], '2026-12-01') === 0);
+t('Peso cercano: menos de un mes se asume, más lejos se pregunta', C.weightKnown(bod, '2026-11-20') && !C.weightKnown(bod, '2026-10-30') && !C.weightKnown([], '2026-12-01'));
+t('Hace 26 días usa el peso actual aunque haya uno viejo más cerca', C.bodyWeightAt([{ date: '2026-11-15', weightKg: 52 }, { date: '2026-12-31', weightKg: 55 }], '2026-12-05') === 55 && C.bodyWeightAt([{ date: '2026-11-15', weightKg: 52 }, { date: '2026-12-31', weightKg: 55 }], '2026-11-18') === 52);
+const bq = [{ date: '2026-10-31', weightKg: 52 }, { date: '2026-12-31', weightKg: 55 }], aw = d => C.askWeight(bq, d, '2026-12-31');
+t('Pregunta el peso solo en fechas de más de un mes sin uno de esa semana', aw('2026-11-25') && aw('2026-09-01') && !aw('2026-11-03') && !aw('2026-12-01') && !aw('2026-12-30') && C.askWeight([], '2026-12-30', '2026-12-31'));
+t('Un peso de hace dos meses no pisa al actual', C.bodyWeightAt([{ date: '2026-10-31', weightKg: 52 }, { date: '2026-12-31', weightKg: 55 }], '2026-12-10') === 55);
+t('Nombre automático', C.autoName([{ muscle: 'Tríceps', sets: [S(mix, 8)] }, { muscle: 'Pecho', sets: [S(mix, 8), S(mix, 8)] }]) === 'Pecho y tríceps');
+const ids = new Set(LIBRARY.map(e => e.id));
+t(`Biblioteca sin ids repetidos (${ids.size})`, ids.size === LIBRARY.length);
+
+const OLD = 'press-banca press-inclinado press-declinado press-manc press-inc-manc press-maquina aperturas cruce-poleas peck-deck flexiones fondos-pecho dominadas jalon jalon-neutro remo-barra remo-t remo-manc remo-polea remo-maquina pullover-polea encogimientos hiperextension press-militar press-hombro-manc press-hombro-maq elev-laterales elev-lat-polea elev-frontales pajaros face-pull curl-barra curl-manc curl-martillo curl-predicador curl-inclinado curl-polea ext-polea ext-cuerda press-frances ext-sobre-cabeza press-cerrado fondos sentadilla sentadilla-frontal sentadilla-smith hack prensa ext-cuadriceps zancadas bulgara goblet peso-muerto rumano rumano-manc curl-femoral-tumb curl-femoral-sent hip-thrust patada-gluteo abductor aductor pantorrilla-pie pantorrilla-sent pantorrilla-prensa plancha plancha-lateral crunch crunch-polea elev-piernas rueda'.split(' ');
+t(`Siguen los ${OLD.length} ejercicios de la versión 1.2`, OLD.length === 69 && OLD.every(i => ids.has(i)), OLD.filter(i => !ids.has(i)));
+t('Biblioteca bien escrita', LIBRARY.every(e => /^[a-z-]+$/.test(e.id) && e.name && groupsOf(e).every(g => GROUPS[g])), LIBRARY.filter(e => !/^[a-z-]+$/.test(e.id) || !groupsOf(e).every(g => GROUPS[g])));
+const jal = LIBRARY.find(e => e.id === 'jalon'), jv = variantOf(jal, ['uni', 'su', 'ce']);
+t('Variante con nombre e id estables', jv.id === 'jalon~ce~su~uni' && jv.name === 'Jalón al pecho, agarre cerrado supino, unilateral' && variantId(jal, ['su', 'uni', 'ce']) === jv.id && baseId(jv.id) === 'jalon' && codesOf(jv.id).length === 3, jv);
+const L = id => LIBRARY.find(e => e.id === id);
+for (const [id, q, want] of [['jalon', 'Jalón al pecho agarre cerrado', 'ce'], ['dominadas', 'dominadas agarre supino', 'su'], ['remo-maquina', 'remo bilateral', ''], ['jalon', 'jalon con cuerda', 'cu'], ['prensa', 'prensa pies juntos', 'pj'], ['sentadilla', 'sentadilla pies separados', 'ps'], ['curl-polea', 'curl polea barra z', 'bz'], ['press-militar', 'press militar de pie', 'dp'], ['prensa', 'prensa pies', null], ['jalon', 'jalon cerr', 'ce'], ['curl-manc', 'curl manc unil', 'uni'], ['ext-polea', 'extension tri', null], ['jalon', 'jalon', null]])
+  t(`Busca "${q}"`, matches(L(id), q) && (codesFrom(L(id), q)?.join() ?? null) === want, codesFrom(L(id), q));
+t('"lateral" no trae lo unilateral', matches(L('elev-laterales'), 'elevacion lateral') && !matches(L('prensa'), 'lateral') && !matches(L('elev-frontal-polea'), 'elevacion lateral') && matches(L('prensa'), 'prensa unilateral'));
+t('Polea doble unilateral no duplica', ['elev-lat-polea', 'curl-bayesian', 'cruce-poleas'].every(i => !variantOf(L(i), ['uni']).x2));
+t('Búsqueda ajena no aparece', !matches(L('jalon'), 'sentadilla') && matches(L('jalon'), ''));
+t('Unilateral: máquina cuenta dos lados, mancuerna no', jv.x2 && !variantOf(LIBRARY.find(e => e.id === 'curl-manc'), ['uni']).x2 && !variantOf(jal, ['ce']).x2);
+t('Volumen unilateral = 2 × un lado', C.bestOf({ ...E([S(direct(30), 10)]), x2: true }).vol === 600 && C.bestOf({ ...E([S(direct(30), 10)]), x2: true }).kg === 30);
+const vs = [['2026-12-15', 100], ['2026-12-21', 50], ['2026-12-26', 70], ['2026-12-29', 80]].map(([date, kg]) => ({ date, bwKg: 0, entries: [E([S(direct(kg), 10)])] })), cw = C.compareWeeks(vs, '', '2026-12-30');
+t('Comparación de semanas', cw.now === 800 && cw.same === 500 && cw.last === 1200 && cw.before === 1000, cw);
+t('Volumen por músculo', C.compareWeeks(vs, 'Espalda', '2026-12-30').now === 0 && C.weeklyVolume(vs, 2, '2026-12-30', 'Pecho').map(x => x.y).join() === '1200,800');
+const R = (base, kg, reps, o = {}) => rankSet({ base, kg, reps, bw: 55, sex: 'h', age: 28, ...o });
+const lb = v => v * C.LB;
+t('Percentil: exacto, entre dos, empate y extremos', percentile([[10, 1], [20, 2], [30, 2], [40, 4]], 1) === 10 && percentile([[10, 1], [20, 2], [30, 2], [40, 4]], 3) === 35 && percentile([[10, 1], [20, 2], [30, 2], [40, 4]], 2) === 25 && percentile([[10, 1], [40, 4]], .5) === 0 && percentile([[10, 1], [40, 4]], 9) === 40);
+t('Jalón 110 lb × 10 con 55 kg = 50 %', near(R('jalon', lb(110), 10).p, 50, .01), R('jalon', lb(110), 10));
+t('Jalón 120 lb × 10: empate entre 70 y 80', near(R('jalon', lb(120), 10).p, 75, .01), R('jalon', lb(120), 10));
+t('Curl con dos mancuernas de 25 lb × 10 = barra de 50 lb', near(R('curl-manc', lb(25), 10).p, 50, .01) && R('curl-manc', lb(25), 10).approx, R('curl-manc', lb(25), 10));
+t('Mismo peso y misma banca: la mujer queda por encima', R('press-banca', 30, 10, { sex: 'm' }).p > R('press-banca', 30, 10).p + 20, [R('press-banca', 30, 10, { sex: 'm' }).p, R('press-banca', 30, 10).p]);
+t('Sentadilla 1.77 × peso = 50 % (18 a 35)', near(R('sentadilla', 55 * 1.77, 1).p, 50, .01) && R('sentadilla', 55 * 1.77, 1, { age: 45 }).p > 60, R('sentadilla', 55 * 1.77, 1));
+t('Dominada +10 kg × 5 con 55 kg supera el 90 %', R('dominadas', 10, 5).p > 90 && R('dominadas', 10, 5).p < 95, R('dominadas', 10, 5));
+t('Flexiones: 18 en mujer de 25 = 50 %, sin datos desde 50', R('flexiones', 0, 18, { sex: 'm', age: 25, bw: 0 }).p === 50 && R('flexiones', 0, 18, { sex: 'm', age: 52 }) === null);
+t('Flexiones de rodillas por nivel', R('flexiones-rodillas', 0, 21, { sex: 'm', age: 25 }).level === 'Muy bueno' && R('flexiones-rodillas', 0, 21) === null);
+t('Sin sexo, sin peso, sin edad o unilateral no compara', !R('jalon', 50, 10, { sex: 'n' }) && !R('jalon', 50, 10, { bw: 0 }) && !R('sentadilla', 80, 5, { age: 0 }) && !R('jalon', 30, 10, { uni: true }) && !R('fondos', 0, 10));
+t('Desde los 41 años se ajusta la edad', R('jalon', 45, 10, { age: 60 }).p > R('jalon', 45, 10, { age: 40 }).p);
+t('Alcanzar la meta sugerida llega a ese escalón', ['jalon', 'press-banca', 'press-militar', 'curl-manc', 'prensa', 'sentadilla', 'peso-muerto', 'dominadas', 'flexiones'].every(b => ['h', 'm'].every(sex => [48, 55, 72, 85, 95].every(bw => { const r = R(b, b === 'dominadas' || b === 'flexiones' ? 0 : 8, 1, { sex, bw }); if (!r.next) return true; const n = R(b, (r.next.kg || 0) + 1e-6, r.next.reps, { sex, bw }); return n.p >= r.next.goal - 0.01; }))));
+t('Por debajo de la tabla: menos de 10, no 0', R('sentadilla', 50, 5).low && R('sentadilla', 50, 5).p === 5 && R('sentadilla', 50, 5).step === 0);
+t('Meta de dominadas nunca repite lo ya hecho', [...Array(60)].every((_, i) => { const r = R('dominadas', 0, 1, { age: 20 + i }); return !r.next || R('dominadas', r.next.kg || 0, r.next.reps, { age: 20 + i }).p >= r.next.goal - 0.01; }));
+t('Copia conserva perfil', (s => s.sex === 'm' && s.birth === 1995)(C.cleanBackup({ app: 'gym-log', routines: [], sessions: [], settings: { sex: 'm', birth: 1995 } }).settings));
+t('Más peso nunca baja el percentil', ['jalon', 'press-banca', 'press-militar', 'curl-manc', 'prensa', 'sentadilla', 'peso-muerto', 'dominadas'].every(b => ['h', 'm'].every(sex => [48, 52, 57, 62, 68, 75, 85, 95, 110, 130].every(bw => { let last = -1; for (let kg = 2; kg < 400; kg += 2.5) { const p = R(b, kg, 10, { sex, bw }).p; if (p < last - 5.01) return false; last = p; } return true; }))));
+t('Perfil se valida', C.cleanSettings({ sex: 'm', birth: 1998 }).birth === 1998 && C.cleanSettings({ sex: 'z', birth: 3 }).sex === '' && C.cleanSettings({ birth: 3 }).birth === 0);
+const rk = (base, p) => ({ base, p }), ranks5 = [rk('press-banca', 60), rk('flexiones', 40), rk('dominadas', 90), rk('curl-manc', 20), rk('prensa', 75)];
+t('Puntaje: mejor ejercicio por bloque y promedio', (s => s.s === 75 && s.b.join() === '60,90,75')(K.score(ranks5)), K.score(ranks5));
+t('Sin pierna no hay puntaje', K.score(ranks5.slice(0, 4)).s === null && K.score(ranks5.slice(0, 4)).b[2] === null);
+t('Todos los ejercicios de los bloques tienen datos', K.BLOCKS.every(b => b[1].every(i => ids.has(i) && R(i, 40, 8))), K.BLOCKS.flatMap(b => b[1]).filter(i => !R(i, 40, 8)));
+const card = (o = {}) => K.cleanCard(K.makeCard({ ranks: ranks5, days: 2, goal: 3, week: '2026-12-28', weightDate: '2026-12-10', today: '2026-12-31', ...o }));
+t('Peso: compite hasta 45 días después', K.paused(card(), '2027-01-24') === '' && K.paused(card(), '2027-01-25') === 'Falta actualizar su peso' && K.paused(card({ weightDate: null }), '2026-12-31') === 'Falta registrar su peso');
+const pod = K.standings([{ id: 'a', name: 'Ana', card: card() }, { id: 'b', name: 'Beto', card: card({ ranks: [rk('press-banca', 90), rk('jalon', 90), rk('prensa', 90)] }) }, { id: 'c', name: 'Caro', card: card() }, { id: 'd', name: 'Dani', card: card({ ranks: [] }) }], '2026-12-31');
+t('Puestos con empate y sin puesto al final', pod.map(m => m.id + (m.place || '-')).join() === 'b1,a2,c2,d-' && pod[1].gap === 15, pod.map(m => m.id + m.place));
+t('Constancia reinicia cada semana', K.weekly([{ id: 'a', name: 'A', card: card() }], '2027-01-04')[0].days === 0 && K.weekly([{ id: 'a', name: 'A', card: card() }], '2026-12-28')[0].days === 2);
+t('Código de grupo', (c => c.length === 12 && K.cleanCode(K.showCode(c).toLowerCase()) === c)(K.newCode()) && K.cleanCode('ABC') === '' && K.cleanCode('../../AAAAAA') === '');
+t('Fecha ajena dentro de una lista no rompe', K.cleanCard({ on: ['2026-12-31'], until: ['2026-12-31'] }).on === '' && K.paused(K.cleanCard({ until: ['2026-12-31'] }), '2026-12-31') !== '');
+t('Datos ajenos dañados no rompen', (c => c.s === null && c.goal === 1 && c.week === '')(K.cleanCard({ s: 900, b: ['<b>', 5], goal: 'x', week: '<script>' })) && K.cleanCard(null).s === null);
+t('Copia conserva el lugar en el ranking', (s => s.rank.name === 'Ana' && s.rank.share === true)(C.cleanSettings({ rank: { code: 'ABCD-EFGH-JKLM', name: ' Ana ', uid: 'u', refresh: 'r', share: true } })) && C.cleanSettings({ rank: { code: 'x', name: 'A' } }).rank === null);
+const back = { app: 'gym-log', routines: [], sessions: [{ id: 's', date: '2026-12-01', start: 1, entries: [E([S(mix, 8)])] }], exercises: [], body: [{ id: 'x', date: '2026-12-01', weightKg: 70 }], settings: { unit: 'lb' } };
+const c = C.cleanBackup(JSON.parse(JSON.stringify(back)));
+t('Copia conserva la carga mixta', near(C.loadKg(c.sessions[0].entries[0].sets[0].load), 80.8233) && c.settings.unit === 'lb' && c.body[0].weightKg === 70, c);
+let threw = false; try { C.cleanBackup({ hola: 1 }); } catch { threw = true; }
+t('Rechaza archivos ajenos', threw);
+t('Copia conserva variantes', (x => x.exId === jv.id && x.name === jv.name && x.x2)(C.cleanBackup({ ...back, sessions: [{ id: 'v', date: '2026-12-01', entries: [{ ...E([S(direct(30), 8)]), exId: jv.id, name: jv.name, x2: true }] }] }).sessions[0].entries[0]));
+document.getElementById('sum').textContent = `${ok} correctas, ${bad} fallas`;
+</script></body></html>
