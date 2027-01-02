@@ -10,7 +10,7 @@ import { SOURCES, hasData, rankSet, better, praise } from './standards.js';
 const { num, round, loadKg, describeLoad, dayKey } = C;
 const S = { exercises: [], routines: [], sessions: [], body: [], settings: { ...C.DEFAULTS }, active: null };
 const V = { month: dayKey().slice(0, 7), range: 90, metric: 'kg', exId: null, week: C.weekStart(dayKey()), body: 'weightKg', q: '', muscle: '', volKind: 'line', volMuscle: '' };
-const APP = '1.12', AUTHOR = 'Mateo Pinto';
+const APP = '1.13', AUTHOR = 'Mateo Pinto';
 const N = window.GymApp; // solo existe dentro del APK de Android
 let T = null; // borrador de la hoja abierta
 let rest = null; // {end, total}
@@ -83,7 +83,7 @@ const VIEWS = {
     const recent = [...S.sessions].sort(C.byDate).reverse().slice(0, 5);
     const sinceBackup = S.sessions.filter(s => (s.saved || s.start) > S.settings.lastBackup).length;
     const backup = sinceBackup >= 5 && Date.now() - S.settings.lastBackup > 14 * 864e5;
-    return h`<header class="home"><p>${cap(new Date().toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }))}</p><h1>${a ? 'Tienes uno abierto' : days >= goal ? 'Semana cumplida' : '¿Qué entrenas hoy?'}</h1></header>
+    return h`<header class="home"><p>${cap(new Date().toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }))}</p><h1>${a ? 'Tienes uno abierto' : days >= goal ? 'Semana cumplida' : '¿Qué entrenas hoy?'}</h1></header>${iosCard()}
     <section class="card hero"><div class="week">${weekPlate(days, goal)}<div><p class="figure"><b>${days}</b> de ${goal}</p><p class="sub">días esta semana</p>${st > 0 && h`<p class="streak">${st} ${st === 1 ? 'semana seguida' : 'semanas seguidas'}</p>`}</div></div>
       ${a ? h`<button class="btn primary big" data-a="goto" data-to="entreno">${a.isNew ? 'Seguir registrando' : a.editing ? 'Seguir editando' : 'Continuar'}: ${a.name || (a.editing ? longDate(a.date) : 'entrenamiento de hoy')}</button>`
     : h`<button class="btn primary big" data-a="start">Empezar entrenamiento</button><button class="btn big" data-a="past">Registrar uno anterior</button>`}</section>
@@ -101,7 +101,7 @@ const VIEWS = {
     if (!Cloud.ready()) return h`${head('Ranking', 'hoy')}${empty('El ranking todavía no está conectado en esta versión.')}`;
     if (!me) {
       T = T?.join ? T : { join: true, name: '', code: '' };
-      return h`${head('Ranking', 'hoy')}<p>Compite en fuerza con tu familia o tus amigos. Se comparan en los ejercicios que tengan en común, sean los que sean, con un ajuste aproximado por peso corporal, sexo y edad.</p>
+      return h`${head('Ranking', 'hoy')}${iosCard()}<p>Compite en fuerza con tu familia o tus amigos. Se comparan en los ejercicios que tengan en común, sean los que sean, con un ajuste aproximado por peso corporal, sexo y edad.</p>
         <label class="field">Tu nombre en el ranking<input data-i="rName" value="${T.name}" maxlength="30" autocomplete="off"></label>
         <section class="card"><h2>Empezar un grupo</h2><p class="sub">Recibirás un código para pasarles a los demás.</p><button class="btn primary big" data-a="rankCreate">Crear grupo</button></section>
         <section class="card"><h2>Entrar a uno</h2><label class="field">Código del grupo<input data-i="rCode" value="${T.code}" placeholder="XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" spellcheck="false"></label><button class="btn big" data-a="rankJoin">Entrar</button></section>
@@ -265,12 +265,14 @@ const AFTER = {
 // Descanso en minutos; conserva cualquier valor guardado que no esté en la lista.
 const restOptions = cur => [...new Set([0, 30, 60, 90, 120, 150, 180, 210, 240, 300, cur])].sort((a, b) => a - b).map(s => h`<option value="${s}" ${s === cur ? h`selected` : ''}>${s ? `${mmss(s)} min` : 'Sin descanso'}</option>`);
 
+// El nombre con el que cada quien entró al ranking; si no cabe en el arco, solo la primera palabra.
+const plateName = () => { const n = S.settings.rank?.name || '', fit = [...n].length <= 13 ? n : [...n.split(/\s+/)[0]].slice(0, 13).join(''); return fit.toUpperCase(); };
 // La semana como un disco de gym: el aro tiene un tramo por cada día de la meta.
 function weekPlate(days, goal) {
   const r = 53, c = 2 * Math.PI * r, part = c / goal, gap = goal > 1 ? 5 : 0;
   return h`<svg class="plate-week" viewBox="0 0 128 128" role="img" aria-label="${days} de ${goal} días esta semana"><circle cx="64" cy="64" r="62" class="pw-body"/>
     ${Array.from({ length: goal }, (_, i) => h`<circle cx="64" cy="64" r="${r}" class="pw-seg ${i < days ? 'on' : ''}" stroke-dasharray="${round(part - gap, 2)} ${round(c - part + gap, 2)}" stroke-dashoffset="${round(-i * part - gap / 2, 2)}" transform="rotate(-90 64 64)"/>`)}
-    <circle cx="64" cy="64" r="38" class="pw-groove"/><circle cx="64" cy="64" r="27" class="pw-groove"/><path id="pwText" d="M34 64a30 30 0 0 1 60 0" fill="none"/><text class="pw-name" aria-hidden="true"><textPath href="#pwText" startOffset="50%" text-anchor="middle">${AUTHOR.toUpperCase()}</textPath></text><circle cx="64" cy="64" r="17" class="pw-hub"/><circle cx="64" cy="64" r="8" class="pw-hole"/></svg>`;
+    <circle cx="64" cy="64" r="38" class="pw-groove"/><circle cx="64" cy="64" r="27" class="pw-groove"/><path id="pwText" d="M34 64a30 30 0 0 1 60 0" fill="none"/><text class="pw-name" aria-hidden="true"><textPath href="#pwText" startOffset="50%" text-anchor="middle">${plateName()}</textPath></text><circle cx="64" cy="64" r="17" class="pw-hub"/><circle cx="64" cy="64" r="8" class="pw-hole"/></svg>`;
 }
 
 /* ================= Comparación con otras personas ================= */
@@ -343,6 +345,14 @@ async function runSync() {
   if (['ranking', 'hoy', 'miembro'].includes(route().name)) render();
   if (again) syncRank();
 }
+// Para distinguir filas con el mismo nombre al quitar a alguien.
+function rowInfo(m) {
+  const n = m.card.ex && Object.keys(m.card.ex).length, me = K.standings(R.list, dayKey()).find(x => x.id === m.id);
+  return [n == null ? 'Con una versión anterior' : n ? `${n} ${n === 1 ? 'ejercicio' : 'ejercicios'} en ${K.WINDOW} días` : 'Sin ejercicios para el ranking', me?.s != null && `${me.s} puntos`, m.card.on ? `se conectó el ${longDate(m.card.on)}` : 'sin fecha de conexión'].filter(Boolean).join(' · ');
+}
+// En iPhone, lo que se anota en el navegador no pasa a la app instalada.
+const iosTab = () => !N && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) && !(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
+const iosCard = () => iosTab() && h`<section class="card warn"><h2>Primero agrégala a Inicio</h2><p>Lo que anotes aquí en el navegador no pasará a la app instalada.</p><p class="sub">En Safari toca Compartir (si no lo ves, está en los tres puntos), luego "Agregar a Inicio", y usa la app desde el ícono.${S.sessions.length > 0 && ' Para llevar lo que ya anotaste aquí: en Más toca "Hacer copia" y, en la app instalada, "Restaurar una copia".'}</p></section>`;
 function rankCard() {
   if (!Cloud.ready()) return '';
   const me = S.settings.rank;
@@ -881,10 +891,10 @@ const A = {
     try { await R.job; await Cloud.remove(me); } catch (e) { console.warn('Ranking:', e); R.leaving = false; syncRank(); return toast('No se pudo salir. Inténtalo con internet.', 'bad'); }
     S.settings.rank = null; Object.assign(R, { list: null, at: 0, err: '', pending: false, leaving: false }); saveSettings(); go('hoy'); toast('Saliste del grupo');
   },
-  rankPeople: () => openSheet(() => h`<div class="sheethead"><h2>Quitar a alguien</h2><button class="iconbtn" data-a="close" aria-label="Cerrar">${icon('x')}</button></div><p class="sub">Sirve para limpiar filas viejas, como la de un celular perdido. Si esa persona sigue usando la app, volverá a aparecer.</p><div class="list">${R.list.filter(m => m.id !== S.settings.rank.uid).map(m => h`<div class="item"><b>${m.name}</b><button class="btn small danger" data-a="rankKick" data-id="${m.id}">Quitar</button></div>`)}</div>`),
+  rankPeople: () => openSheet(() => h`<div class="sheethead"><h2>Quitar a alguien</h2><button class="iconbtn" data-a="close" aria-label="Cerrar">${icon('x')}</button></div><p class="sub">Sirve para limpiar filas viejas, como la de un celular perdido. Si dos se llaman igual, fíjate en los ejercicios y la fecha. No se borran entrenamientos de ningún celular, y si esa persona sigue usando la app, volverá a aparecer.</p><div class="list">${R.list.filter(m => m.id !== S.settings.rank.uid).map(m => h`<div class="item"><div class="grow"><b>${m.name}</b><small>${rowInfo(m)}</small></div><button class="btn small danger" data-a="rankKick" data-id="${m.id}">Quitar</button></div>`)}</div>`),
   async rankKick(d) {
     const m = R.list.find(x => x.id === d.id);
-    if (!m || !await ask('Quitar del ranking', `Se borrará la fila de "${m.name}".`, 'Quitar', true)) return;
+    if (!m || !await ask('Quitar del ranking', `Se borrará la fila de "${m.name}": ${rowInfo(m)}.`, 'Quitar', true)) return;
     try { await Cloud.remove(S.settings.rank, m.id); } catch (e) { console.warn('Ranking:', e); return toast('No se pudo quitar. Inténtalo con internet.', 'bad'); }
     R.list = R.list.filter(x => x !== m); closeSheet(); render();
   },
