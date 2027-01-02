@@ -1,5 +1,5 @@
 // Guarda la app para usarla sin internet. Al cambiar cualquier archivo, sube VERSION.
-const VERSION = 'gym-log-v20';
+const VERSION = 'gym-log-v21';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/core.js', 'js/charts.js', 'js/exercises.js', 'js/standards.js', 'js/ranking.js', 'js/cloud.js', 'js/store.js', 'js/ui.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));
